@@ -6,6 +6,7 @@
 #include "LR2_customir.h"
 #include "LR2_version.h"
 #include "En_dxlibstub.h"
+#include "En_imgui.h"
 
 #include <algorithm>
 #include <chrono>
@@ -600,6 +601,7 @@ int main(int argc, char** argv) {
 	SetDrawScreen(DX_SCREEN_BACK);
 	SetAlwaysRunFlag(1);
 	SetMouseDispFlag(0);
+	ImGuiOverlay_Init(&gs);
 	InitInputStructure(&gs.KeyInput);
 	SetFirstSkins(&gs);
 	clsDx();
@@ -1804,6 +1806,7 @@ int main(int argc, char** argv) {
 
 			if (GetWaitVSyncFlag()) SetWaitVSyncFlag(0); //TEST
 
+			ImGuiOverlay_Render(); // popup window on top of everything
 			ScreenFlip(); //DXlib Vsync works on here
 			GetTimeWrap();
 
@@ -1935,6 +1938,7 @@ int main(int argc, char** argv) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 		if (GetTimeWrap() - threadExitTimer > 5000.0) break;
 	}
+	ImGuiOverlay_Shutdown();
 	DxLib_End();
 	SQL_Run("COMMIT", sql3);
 	SQL_Run("DETACH rivaldb", sql3);

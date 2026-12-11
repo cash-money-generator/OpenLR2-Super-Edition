@@ -303,6 +303,11 @@ target_link_libraries(
 if(WIN32)
     target_compile_definitions(OpenLR2Lib PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(OpenLR2Lib PUBLIC winmm.lib)
+
+    # In-game ImGui popup window (Direct3D 9/11 only)
+    find_package(imgui CONFIG REQUIRED)
+    target_sources(OpenLR2Lib PRIVATE LR2/En_imgui.cpp)
+    target_link_libraries(OpenLR2Lib PUBLIC imgui::imgui)
 endif()
 
 if(MSVC)

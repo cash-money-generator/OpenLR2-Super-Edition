@@ -50,6 +50,16 @@ What to do when the picture and the monitor are not the same shape.
 | 0 | Keep the picture's shape. Bars may appear on the sides or on the top and bottom. |
 | 1 | Stretch the picture until it fills the screen. It may look wider or taller than it should. |
 
+### imguitogglekey
+
+The key that opens and closes the in-game popup window. The default is `45`, the Insert key.
+
+The easiest way to change it is inside the game: open the popup, click the button next to "Open/close key", then press the new key (Esc cancels). The game saves it here when it quits.
+
+The number is a Windows virtual-key code. A value of 0 or less, or 255 or more, is replaced with 45 (Insert).
+
+The popup only works with Direct3D 9 or 11 on Windows. It does not open with software rendering.
+
 ### screenmode
 
 How the game window opens. The `screenmode` in `config.xml` is not used. OpenLR2 uses the `screenmode` in this file.
@@ -130,6 +140,7 @@ Leave it empty to keep the normal LR2 ranking display. If the name does not matc
 		<resolution>0</resolution>
 		<fullscreenfilter>0</fullscreenfilter>
 		<fullscreenfitstretch>0</fullscreenfitstretch>
+		<imguitogglekey>45</imguitogglekey>
 		<screenmode>1</screenmode>
 	</system>
 	<play>
