@@ -4328,8 +4328,8 @@ static void MakeOLR2StrDefaults(TextStruct& txtStruct) {
 		txtStruct.option_str[10].str[5].assign("MAINBPM");
 	if (txtStruct.option_str[12].str[2].length() == 0)
 		txtStruct.option_str[12].str[2].assign("BORDERLESS");
-	if (txtStruct.option_str[17].str[OPTION_AUTOADJUST_RESET].length() == 0)
-		txtStruct.option_str[17].str[OPTION_AUTOADJUST_RESET].assign("RESET");
+	// Always set: the stock optionstr.csv already has a placeholder in this slot (shown as "?").
+	txtStruct.option_str[17].str[OPTION_AUTOADJUST_RESET].assign("RESET");
 
 	auto fill_default_vec = []<size_t size>(std::vector<std::string>&vec, const std::array<const char*, size>&defaults) {
 		for (size_t i = vec.size(); i < defaults.size(); i++) {
