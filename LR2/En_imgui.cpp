@@ -1,6 +1,8 @@
 #include "structure.h" // first, like the rest of the game (winsock2 before windows.h)
 #include "En_imgui.h"
 #include "En_input.h"
+#include "Unrandomizer_SeedMap5K.h"
+#include "Unrandomizer_SeedMap7K.h"
 
 #include <DxLib.h>
 
@@ -13,7 +15,9 @@
 #include <imgui_impl_win32.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <deque>
 #include <string>
 
 // Declared in imgui_impl_win32.h only inside '#if 0', so it has to be declared here.
@@ -35,6 +39,23 @@ std::atomic<bool> s_blockKeyboard{false};
 
 ImGuiStyle s_baseStyle;
 float s_scale = 0.0f;
+
+// Unrandomizer window state (same controls as LR2HackBox's Unrandomizer).
+// Kept in memory only: nothing is saved to disk.
+struct Unrandomizer {
+	std::array<int, 7> laneOrder{ 1, 2, 3, 4, 5, 6, 7 }; // key shown on each column, left to right
+	int keymode = 7;            // 5 or 7, follows the selected song
+	bool trainerEnabled = false;
+	bool trackCurrentRandom = false;
+	bool blackWhiteSelect = false;
+
+	struct HistoryEntry {
+		std::string title;
+		std::string random; // e.g. "2143657"
+	};
+	std::deque<HistoryEntry> history; // newest first
+};
+Unrandomizer s_unrandomizer;
 
 int ToggleKey() {
 	const int vk = s_game ? s_game->config.system.imguiToggleKey : 0;
@@ -153,17 +174,161 @@ LRESULT CALLBACK HookWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 	return 0; // DxLib still handles every message as usual
 }
 
+void HelpMarker(const char* text) {
+	ImGui::TextDisabled("(?)");
+	if (ImGui::IsItemHovered()) {
+		ImGui::BeginTooltip();
+		ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+		ImGui::TextUnformatted(text);
+		ImGui::PopTextWrapPos();
+		ImGui::EndTooltip();
+	}
+}
+
+// Lane order as a number, e.g. 2143657 (only the first 'keymode' columns).
+int LaneOrderNumber(const Unrandomizer& u) {
+	int number = 0;
+	for (int i = 0; i < u.keymode; i++) number = number * 10 + u.laneOrder[i];
+	return number;
+}
+
+// Whether LR2's random generator can produce this lane order at all.
+bool IsLaneOrderPossible(const Unrandomizer& u) {
+	const int number = LaneOrderNumber(u);
+	if (u.keymode == 5) return GetSeed5K(number * 100 + 67) != 0xFFFF;
+	return GetSeed7K(number) != 0xFFFF;
+}
+
+void SetLaneOrder(Unrandomizer& u, const std::string& order) {
+	if (static_cast<int>(order.size()) != u.keymode) return;
+	std::array<int, 7> newOrder{ 1, 2, 3, 4, 5, 6, 7 };
+	for (int i = 0; i < u.keymode; i++) {
+		const int key = order[i] - '0';
+		if (key < 1 || key > u.keymode) return;
+		newOrder[i] = key;
+	}
+	u.laneOrder = newOrder;
+}
+
+void DrawLaneButtons(Unrandomizer& u) {
+	ImGui::TextUnformatted("Random Select");
+	ImGui::SameLine();
+	ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(196, 196, 196, 255));
+	ImGui::TextUnformatted("(drag and drop to reorder lanes)");
+	ImGui::PopStyleColor();
+	if (ImGui::Button("Mirror")) std::reverse(u.laneOrder.begin(), u.laneOrder.begin() + u.keymode);
+
+	const ImVec2 buttonSize(50.0f * s_scale, 80.0f * s_scale);
+	for (int i = 0; i < u.keymode; i++) {
+		ImGui::PushID(i);
+		if (i > 0) ImGui::SameLine();
+		const bool isBlue = u.laneOrder[i] % 2 == 0;
+		ImGui::PushStyleColor(ImGuiCol_Button, isBlue ? IM_COL32(0, 0, 139, 255) : IM_COL32(230, 230, 230, 255));
+		ImGui::PushStyleColor(ImGuiCol_Text, isBlue ? IM_COL32(230, 230, 230, 255) : IM_COL32(49, 49, 49, 255));
+		// Black/White mode only cares about the colour, so the number is hidden.
+		const std::string label = u.blackWhiteSelect ? std::string() : std::to_string(u.laneOrder[i]);
+		ImGui::Button(label.c_str(), buttonSize);
+		ImGui::PopStyleColor(2);
+
+		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+			ImGui::SetDragDropPayload("OLR2_LANE", &i, sizeof(int));
+			ImGui::Text("%d", u.laneOrder[i]);
+			ImGui::EndDragDropSource();
+		}
+		if (ImGui::BeginDragDropTarget()) {
+			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("OLR2_LANE")) {
+				const int from = *static_cast<const int*>(payload->Data);
+				if (from >= 0 && from < u.keymode) std::swap(u.laneOrder[i], u.laneOrder[from]);
+			}
+			ImGui::EndDragDropTarget();
+		}
+		ImGui::PopID();
+	}
+}
+
+void DrawRandomHistory(Unrandomizer& u, float width) {
+	const bool open = ImGui::TreeNode("Random History");
+	ImGui::SameLine();
+	HelpMarker("Double click the contents of a row to select it as the current random");
+	if (!open) return;
+
+	const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter
+		| ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchSame;
+	const float height = ImGui::GetTextLineHeightWithSpacing() * 8;
+	if (ImGui::BeginTable("RandomHistory", 2, flags, ImVec2(width, height))) {
+		ImGui::TableSetupScrollFreeze(0, 1);
+		ImGui::TableSetupColumn("Song Title");
+		ImGui::TableSetupColumn("Random");
+		ImGui::TableHeadersRow();
+		std::string selected;
+		for (const auto& entry : u.history) {
+			ImGui::TableNextRow();
+			for (int column = 0; column < 2; column++) {
+				ImGui::TableSetColumnIndex(column);
+				ImGui::TextUnformatted(column == 0 ? entry.title.c_str() : entry.random.c_str());
+				if (ImGui::IsItemHovered()) {
+					ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, IM_COL32(110, 90, 20, 255));
+					if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) selected = entry.random;
+				}
+			}
+		}
+		ImGui::EndTable();
+		if (!selected.empty()) SetLaneOrder(u, selected);
+	}
+	ImGui::TreePop();
+}
+
+void DrawUnrandomizer() {
+	Unrandomizer& u = s_unrandomizer;
+
+	const int songKeymode = s_game->sSelect.metaSelected.keymode;
+	if (songKeymode != 0 && songKeymode != 5 && songKeymode != 7) {
+		ImGui::TextUnformatted("Only 7K and 5K mode is currently implemented.");
+		u.trainerEnabled = false;
+		return;
+	}
+	// Follow the selected song's key mode (0 = nothing selected: keep the last one).
+	if (songKeymode != 0 && songKeymode != u.keymode) {
+		u.keymode = songKeymode;
+		u.laneOrder = { 1, 2, 3, 4, 5, 6, 7 };
+	}
+
+	DrawLaneButtons(u);
+	const ImGuiStyle& style = ImGui::GetStyle();
+	const float lanesWidth = u.keymode * 50.0f * s_scale + (u.keymode - 1) * style.ItemSpacing.x;
+	DrawRandomHistory(u, std::max(lanesWidth, 300.0f * s_scale));
+
+	ImGui::TextUnformatted("Controls");
+	if (!IsLaneOrderPossible(u)) {
+		ImGui::TextUnformatted("This arrange is missing from the seed map...");
+		u.trainerEnabled = false;
+	}
+	else {
+		ImGui::Checkbox("Trainer Enabled", &u.trainerEnabled);
+	}
+	ImGui::SameLine();
+	HelpMarker("When enabled the RANDOM play option will produce the selected random until disabled.\n\n"
+		"The selected random can be changed and the trainer toggled on or off between quick retries without needing to return to song select");
+	ImGui::Checkbox("Track Current Random", &u.trackCurrentRandom);
+	ImGui::SameLine();
+	HelpMarker("While enabled, this option will update the key display to reflect the current random");
+	ImGui::Checkbox("Black/White Random Select", &u.blackWhiteSelect);
+	ImGui::SameLine();
+	HelpMarker("Lets you specify if the column will end up with a random 'blue' or 'white' key, rather than specific number");
+}
+
 void DrawWindows() {
 	ImGui::SetNextWindowPos(ImVec2(16.0f * s_scale, 16.0f * s_scale), ImGuiCond_FirstUseEver);
-	ImGui::SetNextWindowSize(ImVec2(300.0f * s_scale, 90.0f * s_scale), ImGuiCond_FirstUseEver);
 	bool open = true;
-	if (ImGui::Begin("OpenLR2", &open)) {
+	if (ImGui::Begin("OpenLR2", &open, ImGuiWindowFlags_AlwaysAutoResize)) {
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted("Open/close key:");
 		ImGui::SameLine();
 		std::string label = s_waitingForKey ? std::string("Press a key (Esc: cancel)") : KeyName(ToggleKey());
 		label += "##togglekey";
 		if (ImGui::Button(label.c_str())) s_waitingForKey = !s_waitingForKey;
+
+		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
 	}
 	ImGui::End();
 	if (!open) SetVisible(false);
