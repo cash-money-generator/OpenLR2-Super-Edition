@@ -82,7 +82,7 @@ std::vector<RandomResult> s_pendingResults;
 
 int ToggleKey() {
 	const int vk = s_game ? s_game->config.system.imguiToggleKey : 0;
-	return ImGuiOverlay_IsAllowedToggleKey(vk) ? vk : VK_BACK;
+	return ImGuiOverlay_IsAllowedToggleKey(vk) ? vk : VK_INSERT;
 }
 
 // After a rebind the new key is usually still held down. Keep the game's keyboard

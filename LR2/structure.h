@@ -600,7 +600,7 @@ struct CONFIG_SYSTEM {
 	unsigned int coreCount = 0;
 	bool fullscreenfitstretch{};
 	int oldConfigScreenMode{}; // We use our own \ref screenmode now
-	int imguiToggleKey{ 0x08 }; // Windows virtual-key code that opens/closes the ImGui popup (0x08 = Backspace)
+	int imguiToggleKey{ 0x2D }; // Windows virtual-key code that opens/closes the ImGui popup (0x2D = Insert)
 };
 
 struct CONFIG_TOOLS {
