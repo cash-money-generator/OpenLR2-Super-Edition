@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -38,6 +40,7 @@ const void* s_device = nullptr;       // device the Direct3D backend was set up 
 bool s_visible = false;
 bool s_waitingForKey = false;         // "press a key" mode for rebinding the open/close key
 int s_newKeyHeld = 0;                 // key just bound as open/close key, until it's released
+std::chrono::steady_clock::time_point s_startTime; // when the game finished starting up, for the timer
 std::atomic<bool> s_blockMouse{false};
 std::atomic<bool> s_blockKeyboard{false};
 
@@ -448,6 +451,16 @@ void DrawWindows() {
 		label += "##togglekey";
 		if (ImGui::Button(label.c_str())) s_waitingForKey = !s_waitingForKey;
 
+		// How long the game has been running (HH:MM:SS), on the right end of this line.
+		const long long seconds = std::chrono::duration_cast<std::chrono::seconds>(
+			std::chrono::steady_clock::now() - s_startTime).count();
+		char uptime[32];
+		std::snprintf(uptime, sizeof(uptime), "%02lld:%02lld:%02lld", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+		ImGui::SameLine();
+		const float freeSpace = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(uptime).x;
+		if (freeSpace > 0.0f) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + freeSpace);
+		ImGui::TextUnformatted(uptime);
+
 		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
 	}
 	ImGui::End();
@@ -474,6 +487,7 @@ void LoadFonts(ImGuiIO& io) {
 
 void ImGuiOverlay_Init(game* g) {
 	s_game = g;
+	s_startTime = std::chrono::steady_clock::now();
 	const HWND hWnd = GetMainWindowHandle();
 	if (hWnd == nullptr) return;
 
