@@ -1,5 +1,6 @@
 ﻿#include "LR2_configsave.h"
 #include "En_xml.h"
+#include "En_imgui.h"
 #include <algorithm>
 #include <filesystem>
 #include <iterator>
@@ -1217,7 +1218,7 @@ int ReadOpenLr2Config(game* g, const char* filepath) {
 	ReadXml_Int("config", "system", "fullscreenfilter", 0, &g->config.system.fullscreenfilter, hXml);
 	ReadXml_PositiveIntAsBool("config", "system", "fullscreenfitstretch", false, &g->config.system.fullscreenfitstretch, hXml);
 	ReadXml_Int("config", "system", "imguitogglekey", 0x2D, &g->config.system.imguiToggleKey, hXml);
-	if (g->config.system.imguiToggleKey <= 0 || g->config.system.imguiToggleKey >= 0xFF)
+	if (!ImGuiOverlay_IsAllowedToggleKey(g->config.system.imguiToggleKey))
 		g->config.system.imguiToggleKey = 0x2D; // Insert
 	ReadXml_Int("config", "system", "resolution", 0, &g->config.system.resolution, hXml);
 	ReadXml_Int("config", "system", "screenmode", 0, &g->config.system.screenmode, hXml);

@@ -6,6 +6,15 @@
 
 struct game;
 
+// Whether a Windows virtual-key code may be the popup's open/close key.
+// Not allowed: Escape (the game uses it to quit), left and right mouse button.
+inline bool ImGuiOverlay_IsAllowedToggleKey(int vk) {
+	return vk > 0 && vk < 0xFF
+		&& vk != 0x01  // VK_LBUTTON
+		&& vk != 0x02  // VK_RBUTTON
+		&& vk != 0x1B; // VK_ESCAPE
+}
+
 #ifdef _WIN32
 
 // Call once after DxLib_Init.

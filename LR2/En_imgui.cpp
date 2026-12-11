@@ -78,7 +78,7 @@ std::vector<RandomResult> s_pendingResults;
 
 int ToggleKey() {
 	const int vk = s_game ? s_game->config.system.imguiToggleKey : 0;
-	return (vk > 0 && vk < 0xFF) ? vk : VK_INSERT;
+	return ImGuiOverlay_IsAllowedToggleKey(vk) ? vk : VK_INSERT;
 }
 
 std::string KeyName(int vk) {
@@ -168,8 +168,12 @@ LRESULT CALLBACK HookWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 	if (isKeyPress) {
 		const int vk = static_cast<int>(wParam);
 		if (s_waitingForKey) {
-			if (vk != VK_ESCAPE) s_game->config.system.imguiToggleKey = vk; // Esc cancels
-			s_waitingForKey = false;
+			// A key that isn't allowed (Escape) is ignored and we keep waiting, so the
+			// keyboard stays blocked and the game never sees it. Click the button again to cancel.
+			if (ImGuiOverlay_IsAllowedToggleKey(vk)) {
+				s_game->config.system.imguiToggleKey = vk;
+				s_waitingForKey = false;
+			}
 			return 0;
 		}
 		if (vk == ToggleKey()) {
@@ -431,7 +435,7 @@ void DrawWindows() {
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted("Open/close key:");
 		ImGui::SameLine();
-		std::string label = s_waitingForKey ? std::string("Press a key (Esc: cancel)") : KeyName(ToggleKey());
+		std::string label = s_waitingForKey ? std::string("Press a key (click to cancel)") : KeyName(ToggleKey());
 		label += "##togglekey";
 		if (ImGui::Button(label.c_str())) s_waitingForKey = !s_waitingForKey;
 
