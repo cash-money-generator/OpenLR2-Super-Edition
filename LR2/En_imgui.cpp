@@ -37,6 +37,7 @@ const void* s_device = nullptr;       // device the Direct3D backend was set up 
 
 bool s_visible = false;
 bool s_waitingForKey = false;         // "press a key" mode for rebinding the open/close key
+int s_newKeyHeld = 0;                 // key just bound as open/close key, until it's released
 std::atomic<bool> s_blockMouse{false};
 std::atomic<bool> s_blockKeyboard{false};
 
@@ -81,6 +82,13 @@ int ToggleKey() {
 	return ImGuiOverlay_IsAllowedToggleKey(vk) ? vk : VK_INSERT;
 }
 
+// After a rebind the new key is usually still held down. Keep the game's keyboard
+// blocked until it's released, so the game doesn't take that press as its own.
+bool NewKeyStillHeld() {
+	if (s_newKeyHeld != 0 && (GetAsyncKeyState(s_newKeyHeld) & 0x8000) == 0) s_newKeyHeld = 0;
+	return s_newKeyHeld != 0;
+}
+
 std::string KeyName(int vk) {
 	UINT scanCode = MapVirtualKeyA(static_cast<UINT>(vk), MAPVK_VK_TO_VSC);
 	switch (vk) { // keys that need the "extended" flag to get the right name
@@ -101,7 +109,7 @@ void SetVisible(bool visible) {
 	s_waitingForKey = false;
 	if (!visible) {
 		s_blockMouse = false;
-		s_blockKeyboard = false;
+		s_blockKeyboard = NewKeyStillHeld();
 	}
 	// Forget input collected while the window was in the other state.
 	ImGuiIO& io = ImGui::GetIO();
@@ -173,6 +181,7 @@ LRESULT CALLBACK HookWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 			if (ImGuiOverlay_IsAllowedToggleKey(vk)) {
 				s_game->config.system.imguiToggleKey = vk;
 				s_waitingForKey = false;
+				s_newKeyHeld = vk;
 			}
 			return 0;
 		}
@@ -507,7 +516,7 @@ void ImGuiOverlay_Render() {
 
 	if (!s_ready || !s_visible || !EnsureRenderer()) {
 		s_blockMouse = false;
-		s_blockKeyboard = s_waitingForKey;
+		s_blockKeyboard = s_waitingForKey || NewKeyStillHeld();
 		return;
 	}
 
@@ -555,7 +564,7 @@ void ImGuiOverlay_Render() {
 	if (switchedScreen) SetDrawScreen(prevDrawScreen);
 
 	s_blockMouse = s_visible && io.WantCaptureMouse;
-	s_blockKeyboard = s_visible && (io.WantCaptureKeyboard || s_waitingForKey);
+	s_blockKeyboard = (s_visible && (io.WantCaptureKeyboard || s_waitingForKey)) || NewKeyStillHeld();
 }
 
 bool ImGuiOverlay_BlocksMouse() {
