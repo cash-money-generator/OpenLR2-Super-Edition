@@ -238,6 +238,9 @@ void ImGuiOverlay_Render() {
 
 	ImGui::NewFrame();
 	DrawWindows();
+	// The skin's own cursor is drawn under the window, so draw ImGui's cursor
+	// while the mouse is over the window or something in it is being dragged.
+	io.MouseDrawCursor = s_visible && (ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) || ImGui::IsAnyItemActive());
 	ImGui::Render();
 
 	if (s_renderer == Renderer::DX9) {
