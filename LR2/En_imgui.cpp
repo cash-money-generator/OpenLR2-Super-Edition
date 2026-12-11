@@ -50,7 +50,8 @@ struct Unrandomizer {
 	int keymode = 7;            // 5 or 7, follows the selected song
 	bool trainerEnabled = false;
 	bool trackCurrentRandom = false;
-	bool blackWhiteSelect = false;
+	// Per column: true = number hidden, the column gets any blue or white key (by its colour).
+	std::array<bool, 7> colourOnly{};
 
 	struct HistoryEntry {
 		std::string title;
@@ -211,7 +212,9 @@ int LaneOrderNumber(const Unrandomizer& u) {
 }
 
 // Whether LR2's random generator can produce this lane order at all.
+// With some numbers removed the shown numbers are only placeholders, so there is nothing to check.
 bool IsLaneOrderPossible(const Unrandomizer& u) {
+	if (std::any_of(u.colourOnly.begin(), u.colourOnly.begin() + u.keymode, [](bool b) { return b; })) return true;
 	const int number = LaneOrderNumber(u);
 	if (u.keymode == 5) return GetSeed5K(number * 100 + 67) != 0xFFFF;
 	return GetSeed7K(number) != 0xFFFF;
@@ -226,14 +229,20 @@ void SetLaneOrder(Unrandomizer& u, const std::string& order) {
 		newOrder[i] = key;
 	}
 	u.laneOrder = newOrder;
+	u.colourOnly = {};
 }
 
-// The lane buttons in OpenLR2's /random format: "2143657", or in Black/White mode
-// "wbwbwbw" (b = any blue key, w = any white key, picked by each button's colour).
+void ResetLanes(Unrandomizer& u) {
+	u.laneOrder = { 1, 2, 3, 4, 5, 6, 7 };
+	u.colourOnly = {};
+}
+
+// The lane buttons in OpenLR2's /random format, e.g. "2143657", or with some numbers
+// removed "2w4bw5w" (b = any blue key, w = any white key, by the button's colour).
 std::string TrainerLayoutString(const Unrandomizer& u) {
 	std::string layout;
 	for (int i = 0; i < u.keymode; i++) {
-		if (u.blackWhiteSelect) layout += (u.laneOrder[i] % 2 == 0) ? 'b' : 'w';
+		if (u.colourOnly[i]) layout += (u.laneOrder[i] % 2 == 0) ? 'b' : 'w';
 		else layout += static_cast<char>('0' + u.laneOrder[i]);
 	}
 	return layout;
@@ -280,7 +289,7 @@ void ProcessRandomResults() {
 		if (u.trackCurrentRandom) {
 			if (result.keymode != u.keymode) {
 				u.keymode = result.keymode;
-				u.laneOrder = { 1, 2, 3, 4, 5, 6, 7 };
+				ResetLanes(u);
 			}
 			SetLaneOrder(u, result.random);
 		}
@@ -296,7 +305,20 @@ void DrawLaneButtons(Unrandomizer& u) {
 	ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(196, 196, 196, 255));
 	ImGui::TextUnformatted("(drag and drop to reorder lanes)");
 	ImGui::PopStyleColor();
-	if (ImGui::Button("Mirror")) std::reverse(u.laneOrder.begin(), u.laneOrder.begin() + u.keymode);
+	if (ImGui::Button("Mirror")) {
+		std::reverse(u.laneOrder.begin(), u.laneOrder.begin() + u.keymode);
+		std::reverse(u.colourOnly.begin(), u.colourOnly.begin() + u.keymode);
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("B/W")) {
+		// Remove every number, or bring them all back if they are all removed already.
+		const bool allRemoved = std::all_of(u.colourOnly.begin(), u.colourOnly.begin() + u.keymode, [](bool b) { return b; });
+		std::fill(u.colourOnly.begin(), u.colourOnly.begin() + u.keymode, !allRemoved);
+	}
+	ImGui::SameLine();
+	HelpMarker("A key without a number becomes a random 'blue' or 'white' key (by its colour) rather than a specific number.\n\n"
+		"B/W: remove all numbers, or bring them all back.\n"
+		"Right click a key: remove or bring back just that key's number.");
 
 	const ImVec2 buttonSize(50.0f * s_scale, 80.0f * s_scale);
 	for (int i = 0; i < u.keymode; i++) {
@@ -305,20 +327,25 @@ void DrawLaneButtons(Unrandomizer& u) {
 		const bool isBlue = u.laneOrder[i] % 2 == 0;
 		ImGui::PushStyleColor(ImGuiCol_Button, isBlue ? IM_COL32(0, 0, 139, 255) : IM_COL32(230, 230, 230, 255));
 		ImGui::PushStyleColor(ImGuiCol_Text, isBlue ? IM_COL32(230, 230, 230, 255) : IM_COL32(49, 49, 49, 255));
-		// Black/White mode only cares about the colour, so the number is hidden.
-		const std::string label = u.blackWhiteSelect ? std::string() : std::to_string(u.laneOrder[i]);
+		// A colour-only key just shows its colour, without a number.
+		const std::string label = u.colourOnly[i] ? std::string() : std::to_string(u.laneOrder[i]);
 		ImGui::Button(label.c_str(), buttonSize);
 		ImGui::PopStyleColor(2);
+		if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) u.colourOnly[i] = !u.colourOnly[i];
 
 		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
 			ImGui::SetDragDropPayload("OLR2_LANE", &i, sizeof(int));
-			ImGui::Text("%d", u.laneOrder[i]);
+			if (u.colourOnly[i]) ImGui::TextUnformatted(u.laneOrder[i] % 2 == 0 ? "blue" : "white");
+			else ImGui::Text("%d", u.laneOrder[i]);
 			ImGui::EndDragDropSource();
 		}
 		if (ImGui::BeginDragDropTarget()) {
 			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("OLR2_LANE")) {
 				const int from = *static_cast<const int*>(payload->Data);
-				if (from >= 0 && from < u.keymode) std::swap(u.laneOrder[i], u.laneOrder[from]);
+				if (from >= 0 && from < u.keymode) {
+					std::swap(u.laneOrder[i], u.laneOrder[from]);
+					std::swap(u.colourOnly[i], u.colourOnly[from]);
+				}
 			}
 			ImGui::EndDragDropTarget();
 		}
@@ -371,7 +398,7 @@ void DrawUnrandomizer() {
 	// Follow the selected song's key mode (0 = nothing selected: keep the last one).
 	if (songKeymode != 0 && songKeymode != u.keymode) {
 		u.keymode = songKeymode;
-		u.laneOrder = { 1, 2, 3, 4, 5, 6, 7 };
+		ResetLanes(u);
 	}
 
 	DrawLaneButtons(u);
@@ -393,9 +420,6 @@ void DrawUnrandomizer() {
 	ImGui::Checkbox("Track Current Random", &u.trackCurrentRandom);
 	ImGui::SameLine();
 	HelpMarker("While enabled, this option will update the key display to reflect the current random");
-	ImGui::Checkbox("Black/White Random Select", &u.blackWhiteSelect);
-	ImGui::SameLine();
-	HelpMarker("Lets you specify if the column will end up with a random 'blue' or 'white' key, rather than specific number");
 
 	ApplyTrainer(u);
 }
