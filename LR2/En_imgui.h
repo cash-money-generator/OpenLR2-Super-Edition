@@ -34,6 +34,13 @@ bool ImGuiOverlay_BlocksKeyboard();
 // Random History and Track Current Random. Safe to call from any thread.
 void ImGuiOverlay_OnRandomResult(int keymode, int layout, const char* title, const char* subtitle);
 
+// Called for each judged hit during play, for the hit error bar.
+// 'offset' is in ms (negative = early), 'judge' is 5 PGREAT, 4 GREAT, 3 GOOD, 2 BAD.
+// 'goodWindow' / 'badWindow' are the current judge windows in ms. Safe to call from any thread.
+void ImGuiOverlay_OnHit(int player, int offset, int judge, int goodWindow, int badWindow);
+// Called when a play starts (also on quick retry), to clear the hit error bar. Safe to call from any thread.
+void ImGuiOverlay_OnPlayStart();
+
 #else
 
 inline void ImGuiOverlay_Init(game*) {}
@@ -42,5 +49,7 @@ inline void ImGuiOverlay_Render() {}
 inline bool ImGuiOverlay_BlocksMouse() { return false; }
 inline bool ImGuiOverlay_BlocksKeyboard() { return false; }
 inline void ImGuiOverlay_OnRandomResult(int, int, const char*, const char*) {}
+inline void ImGuiOverlay_OnHit(int, int, int, int, int) {}
+inline void ImGuiOverlay_OnPlayStart() {}
 
 #endif // _WIN32

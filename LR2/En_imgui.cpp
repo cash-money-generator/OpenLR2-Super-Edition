@@ -19,6 +19,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <deque>
 #include <mutex>
@@ -79,6 +80,37 @@ struct RandomResult {
 };
 std::mutex s_resultsMutex;
 std::vector<RandomResult> s_pendingResults;
+
+// Hit error bar. Hits are judged on the game thread and handed over through
+// s_pendingHits; ProcessHits picks them up on the main thread.
+struct PendingHit {
+	int offset;     // ms, negative = early
+	int judge;      // 5 PGREAT, 4 GREAT, 3 GOOD, 2 BAD
+	int goodWindow; // judge windows in ms when the hit happened
+	int badWindow;
+};
+std::mutex s_hitsMutex;
+std::vector<PendingHit> s_pendingHits; // guarded by s_hitsMutex
+bool s_hitsReset = false;              // guarded by s_hitsMutex: a new play started
+constexpr size_t MAX_PENDING_HITS = 1024;
+
+struct HitLine {
+	int offset;
+	int judge;
+	double time; // seconds (NowSeconds) when it was shown
+};
+struct HitError {
+	std::deque<HitLine> lines; // oldest first
+	double ema = 0.0;          // running average of the offsets
+	double shownEma = 0.0;     // where the average marker is drawn ("Smooth average" glides it)
+	bool hasEma = false;
+	int goodWindow = 120;      // last known judge windows, for the bar's range
+	int badWindow = 200;
+	bool editing = false;      // "Edit position": show the bar and let it be dragged while the popup is open
+	float grabX = 0.0f, grabY = 0.0f; // mouse position relative to the bar centre when the drag started
+};
+HitError s_hitError;
+constexpr size_t MAX_HIT_LINES = 128;
 
 int ToggleKey() {
 	const int vk = s_game ? s_game->config.system.imguiToggleKey : 0;
@@ -440,6 +472,242 @@ void DrawUnrandomizer() {
 	ApplyTrainer(u);
 }
 
+double NowSeconds() {
+	return std::chrono::duration<double>(std::chrono::steady_clock::now() - s_startTime).count();
+}
+
+// Take the hits judged since the last frame (and a new-play reset) from the game thread.
+void ProcessHits() {
+	std::vector<PendingHit> hits;
+	bool reset = false;
+	{
+		std::lock_guard lock(s_hitsMutex);
+		hits.swap(s_pendingHits);
+		reset = s_hitsReset;
+		s_hitsReset = false;
+	}
+	HitError& h = s_hitError;
+	if (reset) {
+		h.lines.clear();
+		h.ema = h.shownEma = 0.0;
+		h.hasEma = false;
+	}
+	if (hits.empty()) return;
+
+	const double alpha = s_game->config.hiterror.emaStrength / 100.0;
+	const double now = NowSeconds();
+	for (const PendingHit& hit : hits) {
+		h.lines.push_back({ hit.offset, hit.judge, now });
+		if (h.lines.size() > MAX_HIT_LINES) h.lines.pop_front();
+		if (h.hasEma) h.ema = alpha * hit.offset + (1.0 - alpha) * h.ema;
+		else h.ema = h.shownEma = hit.offset; // the first hit of a play starts the average
+		h.hasEma = true;
+		if (hit.goodWindow > 0) h.goodWindow = hit.goodWindow;
+		if (hit.badWindow > 0) h.badWindow = hit.badWindow;
+	}
+}
+
+ImU32 RgbToColor(int rgb, float alpha) {
+	const int a = static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f);
+	return IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, a);
+}
+
+int JudgeColor(const CONFIG_HITERROR& cfg, int judge) {
+	switch (judge) {
+	case 5: return cfg.colorPgreat;
+	case 4: return cfg.colorGreat;
+	case 3: return cfg.colorGood;
+	default: return cfg.colorBad;
+	}
+}
+
+// Where the bar is on screen, in the game's screen pixels.
+struct BarRect {
+	float centreX, centreY, halfWidth, halfHeight;
+};
+BarRect HitErrorRect(const CONFIG_HITERROR& cfg, const ImVec2& screen) {
+	return { screen.x * cfg.x / 10000.0f, screen.y * cfg.y / 10000.0f,
+		cfg.width * s_scale / 2.0f, cfg.height * s_scale / 2.0f };
+}
+
+// x position of a hit 'offset' ms early (negative) or late (positive) on the bar.
+float HitErrorX(const CONFIG_HITERROR& cfg, const BarRect& bar, double offset) {
+	const HitError& h = s_hitError;
+	const double range = cfg.range == 1 ? h.goodWindow : cfg.range == 2 ? 128.0 : h.badWindow;
+	const double t = range > 0.0 ? std::clamp(offset / range, -1.0, 1.0) : 0.0;
+	return bar.centreX + static_cast<float>(t) * bar.halfWidth;
+}
+
+// Draw the bar. Outside of play (while editing) it shows made-up sample hits.
+void DrawHitErrorBar(const CONFIG_HITERROR& cfg, const BarRect& bar, bool sample) {
+	HitError& h = s_hitError;
+	ImDrawList* drawList = ImGui::GetBackgroundDrawList(); // above the game, below the popup
+	const float top = bar.centreY - bar.halfHeight;
+	const float bottom = bar.centreY + bar.halfHeight;
+	const float halfLine = std::max(1.0f, cfg.thickness * s_scale) / 2.0f;
+	auto drawLine = [&](float x, ImU32 color, float halfWidth, float overhang) {
+		drawList->AddRectFilled(ImVec2(x - halfWidth, top - overhang), ImVec2(x + halfWidth, bottom + overhang), color);
+	};
+
+	if (h.editing && s_visible) {
+		drawList->AddRectFilled(ImVec2(bar.centreX - bar.halfWidth, top), ImVec2(bar.centreX + bar.halfWidth, bottom), IM_COL32(0, 0, 0, 110));
+		drawList->AddRect(ImVec2(bar.centreX - bar.halfWidth, top), ImVec2(bar.centreX + bar.halfWidth, bottom), IM_COL32(255, 255, 255, 160));
+	}
+
+	if (cfg.showLines) {
+		if (sample) {
+			static constexpr int SAMPLE[][2] = { { -150, 2 }, { -90, 3 }, { -45, 4 }, { -20, 4 }, { -8, 5 },
+				{ -2, 5 }, { 5, 5 }, { 13, 5 }, { 30, 4 }, { 70, 3 } };
+			for (const auto& s : SAMPLE) drawLine(HitErrorX(cfg, bar, s[0]), RgbToColor(JudgeColor(cfg, s[1]), 1.0f), halfLine, 0.0f);
+		}
+		else {
+			const double now = NowSeconds();
+			const double fade = cfg.fadeMs / 1000.0;
+			const size_t count = std::min(h.lines.size(), static_cast<size_t>(cfg.lines));
+			for (size_t i = h.lines.size() - count; i < h.lines.size(); i++) { // newest drawn last (on top)
+				const HitLine& line = h.lines[i];
+				const float alpha = static_cast<float>(1.0 - (now - line.time) / fade);
+				if (alpha <= 0.0f) continue;
+				drawLine(HitErrorX(cfg, bar, line.offset), RgbToColor(JudgeColor(cfg, line.judge), alpha), halfLine, 0.0f);
+			}
+		}
+	}
+
+	drawLine(bar.centreX, IM_COL32(255, 255, 255, 255), halfLine, 0.0f); // perfect timing
+
+	if (cfg.showEma && (sample || h.hasEma)) {
+		double shown = 6.0;
+		if (!sample) {
+			if (cfg.smoothEma) {
+				const double step = std::min(1.0, static_cast<double>(ImGui::GetIO().DeltaTime) * 8.0);
+				h.shownEma += (h.ema - h.shownEma) * step;
+			}
+			else {
+				h.shownEma = h.ema;
+			}
+			shown = h.shownEma;
+		}
+		drawLine(HitErrorX(cfg, bar, shown), RgbToColor(cfg.colorEma, 1.0f), halfLine * 1.5f, 2.0f * s_scale);
+	}
+}
+
+// "Edit position": an invisible window over the bar that can be dragged with the mouse.
+void DragHitErrorBar(CONFIG_HITERROR& cfg, const BarRect& bar, const ImVec2& screen) {
+	HitError& h = s_hitError;
+	const float padding = 4.0f * s_scale; // easier to grab than the bar itself
+	const float halfGrabHeight = std::max(bar.halfHeight, 8.0f * s_scale) + padding;
+	const ImVec2 size(2.0f * (bar.halfWidth + padding), 2.0f * halfGrabHeight);
+	ImGui::SetNextWindowPos(ImVec2(bar.centreX - size.x / 2.0f, bar.centreY - size.y / 2.0f), ImGuiCond_Always);
+	ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+	const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings
+		| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus;
+	if (ImGui::Begin("##HitErrorDrag", nullptr, flags)) {
+		ImGui::InvisibleButton("bar", size);
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		if (ImGui::IsItemActivated()) {
+			h.grabX = mouse.x - bar.centreX;
+			h.grabY = mouse.y - bar.centreY;
+		}
+		if (ImGui::IsItemActive() && screen.x > 0.0f && screen.y > 0.0f) {
+			cfg.x = std::clamp(static_cast<int>(std::lround((mouse.x - h.grabX) / screen.x * 10000.0f)), 0, 10000);
+			cfg.y = std::clamp(static_cast<int>(std::lround((mouse.y - h.grabY) / screen.y * 10000.0f)), 0, 10000);
+		}
+	}
+	ImGui::End();
+	ImGui::PopStyleVar(3);
+}
+
+// Whether the bar should be on screen this frame.
+bool HitErrorVisible() {
+	const bool inPlay = s_game->procSelecter == SCENE_PLAY;
+	return (s_game->config.hiterror.enabled && inPlay) || (s_visible && s_hitError.editing);
+}
+
+void DrawHitError(const ImVec2& screen) {
+	if (!HitErrorVisible()) return;
+	CONFIG_HITERROR& cfg = s_game->config.hiterror;
+	if (s_visible && s_hitError.editing) DragHitErrorBar(cfg, HitErrorRect(cfg, screen), screen);
+	DrawHitErrorBar(cfg, HitErrorRect(cfg, screen), s_game->procSelecter != SCENE_PLAY);
+}
+
+bool ColorEditRgb(const char* label, int& rgb) {
+	float color[3] = { ((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f };
+	if (!ImGui::ColorEdit3(label, color, ImGuiColorEditFlags_NoInputs)) return false;
+	auto toByte = [](float c) { return static_cast<int>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f)); };
+	rgb = (toByte(color[0]) << 16) | (toByte(color[1]) << 8) | toByte(color[2]);
+	return true;
+}
+
+void DrawHitErrorSettings() {
+	CONFIG_HITERROR& cfg = s_game->config.hiterror;
+	HitError& h = s_hitError;
+	const ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+	ImGui::PushID("hiterror");
+	ImGui::PushItemWidth(160.0f * s_scale);
+
+	ImGui::Checkbox("Enabled", &cfg.enabled);
+	ImGui::SameLine();
+	HelpMarker("Shows how early or late each note was hit during play.\n\n"
+		"The white line in the middle is a perfect hit. Early hits go to the left, late hits to the right. Misses are not shown.");
+	ImGui::Checkbox("Edit position", &h.editing);
+	ImGui::SameLine();
+	HelpMarker("While this window is open, shows the bar so it can be dragged with the mouse.\n"
+		"Outside of play it shows made-up sample hits.");
+
+	ImGui::Checkbox("Show hits", &cfg.showLines);
+	ImGui::SameLine();
+	HelpMarker("A line for each recent hit, coloured by its judgement. The lines fade out.");
+	ImGui::Checkbox("Show average", &cfg.showEma);
+	ImGui::SameLine();
+	HelpMarker("A marker at your running average timing (EMA). It shows whether you tend to hit early or late.");
+	ImGui::BeginDisabled(!cfg.showEma);
+	ImGui::Checkbox("Smooth average", &cfg.smoothEma);
+	ImGui::SliderInt("Average strength", &cfg.emaStrength, 1, 100, "%d%%", clamp);
+	ImGui::SameLine();
+	HelpMarker("How much each new hit moves the average. Higher reacts faster, lower is steadier.");
+	ImGui::EndDisabled();
+
+	const char* const ranges[] = { "BAD window", "GOOD window", "128 ms" };
+	ImGui::Combo("Range", &cfg.range, ranges, IM_ARRAYSIZE(ranges));
+	ImGui::SameLine();
+	HelpMarker("What the ends of the bar stand for.\n\n"
+		"BAD window: a hit at the end barely got a BAD. Follows the chart's judge rank.\n"
+		"GOOD window: a hit at the end barely got a GOOD.\n"
+		"128 ms: always 128 ms early or late.");
+
+	float xPercent = cfg.x / 100.0f;
+	if (ImGui::SliderFloat("X", &xPercent, 0.0f, 100.0f, "%.1f%%", clamp)) cfg.x = static_cast<int>(std::lround(xPercent * 100.0f));
+	float yPercent = cfg.y / 100.0f;
+	if (ImGui::SliderFloat("Y", &yPercent, 0.0f, 100.0f, "%.1f%%", clamp)) cfg.y = static_cast<int>(std::lround(yPercent * 100.0f));
+	ImGui::SliderInt("Width", &cfg.width, 20, 640, "%d", clamp);
+	ImGui::SliderInt("Height", &cfg.height, 2, 100, "%d", clamp);
+	ImGui::SliderInt("Thickness", &cfg.thickness, 1, 20, "%d", clamp);
+	ImGui::BeginDisabled(!cfg.showLines);
+	ImGui::SliderInt("Hits shown", &cfg.lines, 1, static_cast<int>(MAX_HIT_LINES), "%d", clamp);
+	ImGui::SliderInt("Fade time", &cfg.fadeMs, 100, 10000, "%d ms", clamp);
+	ImGui::EndDisabled();
+	ImGui::PopItemWidth();
+
+	ImGui::BeginDisabled(!cfg.showLines);
+	ColorEditRgb("PGREAT", cfg.colorPgreat);
+	ImGui::SameLine();
+	ColorEditRgb("GREAT", cfg.colorGreat);
+	ImGui::SameLine();
+	ColorEditRgb("GOOD", cfg.colorGood);
+	ImGui::SameLine();
+	ColorEditRgb("BAD", cfg.colorBad);
+	ImGui::EndDisabled();
+	ImGui::SameLine();
+	ImGui::BeginDisabled(!cfg.showEma);
+	ColorEditRgb("Average", cfg.colorEma);
+	ImGui::EndDisabled();
+
+	ImGui::PopID();
+}
+
 void DrawWindows() {
 	ImGui::SetNextWindowPos(ImVec2(16.0f * s_scale, 16.0f * s_scale), ImGuiCond_FirstUseEver);
 	bool open = true;
@@ -462,6 +730,7 @@ void DrawWindows() {
 		ImGui::TextUnformatted(uptime);
 
 		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
+		if (ImGui::CollapsingHeader("Hit Error")) DrawHitErrorSettings();
 	}
 	ImGui::End();
 	if (!open) SetVisible(false);
@@ -525,10 +794,15 @@ void ImGuiOverlay_Shutdown() {
 }
 
 void ImGuiOverlay_Render() {
-	// Runs even while the window is closed, so history and tracking keep up.
-	if (s_ready) ProcessRandomResults();
+	// Runs even while the window is closed, so history, tracking and the hit error bar keep up.
+	if (s_ready) {
+		ProcessRandomResults();
+		ProcessHits();
+	}
 
-	if (!s_ready || !s_visible || !EnsureRenderer()) {
+	// With the popup closed, ImGui still draws a frame for the hit error bar during play.
+	// It gets no input then (HookWndProc passes nothing on), so the game is never blocked by it.
+	if (!s_ready || !(s_visible || HitErrorVisible()) || !EnsureRenderer()) {
 		s_blockMouse = false;
 		s_blockKeyboard = s_waitingForKey || NewKeyStillHeld();
 		return;
@@ -556,7 +830,8 @@ void ImGuiOverlay_Render() {
 	UpdateScale(screenH);
 
 	ImGui::NewFrame();
-	DrawWindows();
+	DrawHitError(io.DisplaySize);
+	if (s_visible) DrawWindows();
 	// The skin's own cursor is drawn under the window, so draw ImGui's cursor
 	// while the mouse is over the window or something in it is being dragged.
 	io.MouseDrawCursor = s_visible && (ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) || ImGui::IsAnyItemActive());
@@ -587,6 +862,20 @@ bool ImGuiOverlay_BlocksMouse() {
 
 bool ImGuiOverlay_BlocksKeyboard() {
 	return s_blockKeyboard;
+}
+
+void ImGuiOverlay_OnHit(int player, int offset, int judge, int goodWindow, int badWindow) {
+	if (!s_ready || player != 0) return; // 1P only (DP is player 0 too); battle mode's 2P is left out
+	if (judge < 2 || judge > 5) return;
+	std::lock_guard lock(s_hitsMutex);
+	if (s_pendingHits.size() < MAX_PENDING_HITS) s_pendingHits.push_back({ offset, judge, goodWindow, badWindow });
+}
+
+void ImGuiOverlay_OnPlayStart() {
+	if (!s_ready) return;
+	std::lock_guard lock(s_hitsMutex);
+	s_pendingHits.clear();
+	s_hitsReset = true;
 }
 
 void ImGuiOverlay_OnRandomResult(int keymode, int layout, const char* title, const char* subtitle) {
