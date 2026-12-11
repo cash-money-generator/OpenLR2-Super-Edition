@@ -1,6 +1,7 @@
 #include "structure.h" // first, like the rest of the game (winsock2 before windows.h)
 #include "En_imgui.h"
 #include "En_input.h"
+#include "LR2_scene.h"
 #include "Unrandomizer_SeedMap5K.h"
 #include "Unrandomizer_SeedMap7K.h"
 
@@ -18,7 +19,9 @@
 #include <array>
 #include <atomic>
 #include <deque>
+#include <mutex>
 #include <string>
+#include <vector>
 
 // Declared in imgui_impl_win32.h only inside '#if 0', so it has to be declared here.
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -28,7 +31,7 @@ namespace {
 enum class Renderer { None, DX9, DX11 };
 
 game* s_game = nullptr;
-bool s_ready = false;                 // ImGui context + Win32 backend are set up
+std::atomic<bool> s_ready{false};     // ImGui context + Win32 backend are set up
 Renderer s_renderer = Renderer::None; // which Direct3D backend is set up
 const void* s_device = nullptr;       // device the Direct3D backend was set up with
 
@@ -54,8 +57,23 @@ struct Unrandomizer {
 		std::string random; // e.g. "2143657"
 	};
 	std::deque<HistoryEntry> history; // newest first
+
+	// What the trainer last put into the game's forced random ("" = nothing).
+	std::string appliedLayout;
+	int appliedKeymode = 0;
 };
 Unrandomizer s_unrandomizer;
+constexpr size_t MAX_HISTORY = 500;
+
+// Random results reported by chart loading (possibly from the loading thread),
+// picked up on the main thread by ProcessRandomResults.
+struct RandomResult {
+	int keymode;
+	std::string random;
+	std::string title;
+};
+std::mutex s_resultsMutex;
+std::vector<RandomResult> s_pendingResults;
 
 int ToggleKey() {
 	const int vk = s_game ? s_game->config.system.imguiToggleKey : 0;
@@ -210,6 +228,68 @@ void SetLaneOrder(Unrandomizer& u, const std::string& order) {
 	u.laneOrder = newOrder;
 }
 
+// The lane buttons in OpenLR2's /random format: "2143657", or in Black/White mode
+// "wbwbwbw" (b = any blue key, w = any white key, picked by each button's colour).
+std::string TrainerLayoutString(const Unrandomizer& u) {
+	std::string layout;
+	for (int i = 0; i < u.keymode; i++) {
+		if (u.blackWhiteSelect) layout += (u.laneOrder[i] % 2 == 0) ? 'b' : 'w';
+		else layout += static_cast<char>('0' + u.laneOrder[i]);
+	}
+	return layout;
+}
+
+// Put the trainer's lane order into the game's forced random (the same setting /random uses),
+// or take it out again when the trainer is turned off. Only touches the game when something changed.
+void ApplyTrainer(Unrandomizer& u) {
+	const std::string wanted = u.trainerEnabled ? TrainerLayoutString(u) : std::string();
+	if (wanted == u.appliedLayout && (wanted.empty() || u.appliedKeymode == u.keymode)) return;
+
+	gameplay& gp = s_game->gameplay;
+	if (!u.appliedLayout.empty()) {
+		if (u.appliedKeymode == 5) gp.forceRandomLayout5k.reset();
+		else gp.forceRandomLayout7k.reset();
+	}
+	u.appliedLayout.clear();
+	u.appliedKeymode = 0;
+	if (wanted.empty()) return;
+
+	if (u.keymode == 5) {
+		if (auto layout = KeyLayoutRandomizer<5>::from_string(wanted)) gp.forceRandomLayout5k = *layout;
+		else return;
+	}
+	else {
+		if (auto layout = KeyLayoutRandomizer<7>::from_string(wanted)) gp.forceRandomLayout7k = *layout;
+		else return;
+	}
+	u.appliedLayout = wanted;
+	u.appliedKeymode = u.keymode;
+}
+
+// Add results from chart loading to the history, and follow them with Track Current Random.
+void ProcessRandomResults() {
+	std::vector<RandomResult> results;
+	{
+		std::lock_guard lock(s_resultsMutex);
+		results.swap(s_pendingResults);
+	}
+	if (results.empty()) return;
+
+	Unrandomizer& u = s_unrandomizer;
+	for (auto& result : results) {
+		if (u.trackCurrentRandom) {
+			if (result.keymode != u.keymode) {
+				u.keymode = result.keymode;
+				u.laneOrder = { 1, 2, 3, 4, 5, 6, 7 };
+			}
+			SetLaneOrder(u, result.random);
+		}
+		u.history.push_front({ std::move(result.title), std::move(result.random) });
+		if (u.history.size() > MAX_HISTORY) u.history.pop_back();
+	}
+	ApplyTrainer(u);
+}
+
 void DrawLaneButtons(Unrandomizer& u) {
 	ImGui::TextUnformatted("Random Select");
 	ImGui::SameLine();
@@ -285,6 +365,7 @@ void DrawUnrandomizer() {
 	if (songKeymode != 0 && songKeymode != 5 && songKeymode != 7) {
 		ImGui::TextUnformatted("Only 7K and 5K mode is currently implemented.");
 		u.trainerEnabled = false;
+		ApplyTrainer(u);
 		return;
 	}
 	// Follow the selected song's key mode (0 = nothing selected: keep the last one).
@@ -315,6 +396,8 @@ void DrawUnrandomizer() {
 	ImGui::Checkbox("Black/White Random Select", &u.blackWhiteSelect);
 	ImGui::SameLine();
 	HelpMarker("Lets you specify if the column will end up with a random 'blue' or 'white' key, rather than specific number");
+
+	ApplyTrainer(u);
 }
 
 void DrawWindows() {
@@ -334,6 +417,22 @@ void DrawWindows() {
 	if (!open) SetVisible(false);
 }
 
+// ImGui's built-in font has no Japanese letters, so song titles would show as "???".
+// Merge in a Japanese font that Windows already has (nothing is added to the game folder).
+void LoadFonts(ImGuiIO& io) {
+	io.Fonts->AddFontDefault();
+	char windowsDir[MAX_PATH]{};
+	const UINT length = GetWindowsDirectoryA(windowsDir, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH) return;
+	for (const char* fontFile : { "meiryo.ttc", "msgothic.ttc", "YuGothM.ttc" }) {
+		const std::string path = std::string(windowsDir) + "\\Fonts\\" + fontFile;
+		if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+		ImFontConfig config;
+		config.MergeMode = true;
+		if (io.Fonts->AddFontFromFileTTF(path.c_str(), 0.0f, &config) != nullptr) return;
+	}
+}
+
 } // namespace
 
 void ImGuiOverlay_Init(game* g) {
@@ -350,6 +449,7 @@ void ImGuiOverlay_Init(game* g) {
 	io.MouseDrawCursor = false;
 	ImGui::StyleColorsDark();
 	s_baseStyle = ImGui::GetStyle();
+	LoadFonts(io);
 
 	if (!ImGui_ImplWin32_Init(hWnd)) {
 		ImGui::DestroyContext();
@@ -374,6 +474,9 @@ void ImGuiOverlay_Shutdown() {
 }
 
 void ImGuiOverlay_Render() {
+	// Runs even while the window is closed, so history and tracking keep up.
+	if (s_ready) ProcessRandomResults();
+
 	if (!s_ready || !s_visible || !EnsureRenderer()) {
 		s_blockMouse = false;
 		s_blockKeyboard = s_waitingForKey;
@@ -433,4 +536,21 @@ bool ImGuiOverlay_BlocksMouse() {
 
 bool ImGuiOverlay_BlocksKeyboard() {
 	return s_blockKeyboard;
+}
+
+void ImGuiOverlay_OnRandomResult(int keymode, int layout, const char* title, const char* subtitle) {
+	if (!s_ready || s_game == nullptr) return;
+	if (s_game->procSelecter != SCENE_PLAY) return; // only real plays, like LR2HackBox
+	if (keymode != 5 && keymode != 7) return;
+
+	std::string random = std::to_string(layout);
+	if (static_cast<int>(random.size()) != keymode) return;
+
+	std::string fullTitle = title ? title : "";
+	if (subtitle != nullptr && subtitle[0] != '\0') {
+		fullTitle += ' ';
+		fullTitle += subtitle;
+	}
+	std::lock_guard lock(s_resultsMutex);
+	s_pendingResults.push_back({ keymode, std::move(random), std::move(fullTitle) });
 }

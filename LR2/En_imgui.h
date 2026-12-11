@@ -20,6 +20,11 @@ void ImGuiOverlay_Render();
 bool ImGuiOverlay_BlocksMouse();
 bool ImGuiOverlay_BlocksKeyboard();
 
+// Called when a chart has been loaded for play with the RANDOM option (5K/7K SP).
+// 'layout' is the resulting lane order, e.g. 2143657. Feeds the unrandomizer's
+// Random History and Track Current Random. Safe to call from any thread.
+void ImGuiOverlay_OnRandomResult(int keymode, int layout, const char* title, const char* subtitle);
+
 #else
 
 inline void ImGuiOverlay_Init(game*) {}
@@ -27,5 +32,6 @@ inline void ImGuiOverlay_Shutdown() {}
 inline void ImGuiOverlay_Render() {}
 inline bool ImGuiOverlay_BlocksMouse() { return false; }
 inline bool ImGuiOverlay_BlocksKeyboard() { return false; }
+inline void ImGuiOverlay_OnRandomResult(int, int, const char*, const char*) {}
 
 #endif // _WIN32

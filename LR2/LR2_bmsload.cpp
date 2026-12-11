@@ -1,6 +1,7 @@
 ﻿#include "LR2_bmsload.h"
 #include "Engine.h"
 #include "LR2_replay.h"
+#include "En_imgui.h"
 #include "Unrandomizer_SeedMap5K.h"
 #include "Unrandomizer_SeedMap7K.h"
 #include "filesystem.h"
@@ -3488,6 +3489,10 @@ int ParseBmsFile(gameplay *gp, CSTR filename, AUDIO *aud, ConfigStruct* cfg, BMS
 			for (int i = 1; i < 1 + key; ++i) {
 				gp->randomLayoutForDisplay[p] += std::pow(10, p * 10 + key - noteRandomTable[p][i]) * i;
 			}
+		}
+		// Feed the ImGui unrandomizer's Random History / Track Current Random.
+		if (cfg->play.random[PLAYER_1] == OPTION_RANDOM_RANDOM && (meta->keymode == 5 || meta->keymode == 7)) {
+			ImGuiOverlay_OnRandomResult(meta->keymode, gp->randomLayoutForDisplay[PLAYER_1], meta->title.c_str(), meta->subtitle.c_str());
 		}
 	}
 
