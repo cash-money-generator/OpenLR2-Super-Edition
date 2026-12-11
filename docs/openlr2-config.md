@@ -54,9 +54,9 @@ What to do when the picture and the monitor are not the same shape.
 
 The key that opens and closes the in-game popup window. The default is `45`, the Insert key.
 
-The easiest way to change it is inside the game: open the popup, click the button next to "Open/close key", then press the new key (Esc cancels). The game saves it here when it quits.
+The easiest way to change it is inside the game: open the popup, click the button next to "Open/close key", then press the new key. To cancel, click the button again. The game saves it here when it quits.
 
-The number is a Windows virtual-key code. A value of 0 or less, or 255 or more, is replaced with 45 (Insert).
+The number is a Windows virtual-key code. A value of 0 or less, or 255 or more, is replaced with 45 (Insert). So are the keys that are not allowed: `27` (Escape, which quits the game), `1` (left mouse button) and `2` (right mouse button).
 
 The popup only works with Direct3D 9 or 11 on Windows. It does not open with software rendering.
 
