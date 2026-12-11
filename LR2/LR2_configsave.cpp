@@ -611,6 +611,28 @@ int WriteOpenLr2ConfigXml(game *g, const char *filename){
 	fputs("<?xml version=\"1.0\" encoding=\"shift_jis\"?>\n", pFile);
 	fputs("<config>\n", pFile);
 
+	const CONFIG_HITERROR& he = (g->config).hiterror;
+	fputs("\t<hiterror>\n", pFile);
+	WriteXML_Tab2BoolAsInt(pFile, "enabled", he.enabled);
+	WriteXML_Tab2BoolAsInt(pFile, "showlines", he.showLines);
+	WriteXML_Tab2BoolAsInt(pFile, "showema", he.showEma);
+	WriteXML_Tab2BoolAsInt(pFile, "smoothema", he.smoothEma);
+	WriteXML_Tab2Int(pFile, "x", he.x);
+	WriteXML_Tab2Int(pFile, "y", he.y);
+	WriteXML_Tab2Int(pFile, "width", he.width);
+	WriteXML_Tab2Int(pFile, "height", he.height);
+	WriteXML_Tab2Int(pFile, "thickness", he.thickness);
+	WriteXML_Tab2Int(pFile, "lines", he.lines);
+	WriteXML_Tab2Int(pFile, "fadems", he.fadeMs);
+	WriteXML_Tab2Int(pFile, "emastrength", he.emaStrength);
+	WriteXML_Tab2Int(pFile, "range", he.range);
+	WriteXML_Tab2Int(pFile, "colorpgreat", he.colorPgreat);
+	WriteXML_Tab2Int(pFile, "colorgreat", he.colorGreat);
+	WriteXML_Tab2Int(pFile, "colorgood", he.colorGood);
+	WriteXML_Tab2Int(pFile, "colorbad", he.colorBad);
+	WriteXML_Tab2Int(pFile, "colorema", he.colorEma);
+	fputs("\t</hiterror>\n", pFile);
+
 	fputs("\t<network>\n", pFile);
 	WriteXML_Tab2Str(pFile, "display_ir", (g->config).network.displayIr);
 	fputs("\t</network>\n", pFile);
@@ -1228,6 +1250,34 @@ int ReadOpenLr2Config(game* g, const char* filepath) {
 	ReadXml_Int("config", "system", "imguitogglekey", 0x2D, &g->config.system.imguiToggleKey, hXml);
 	if (!ImGuiOverlay_IsAllowedToggleKey(g->config.system.imguiToggleKey))
 		g->config.system.imguiToggleKey = 0x2D; // Insert
+
+	{
+		CONFIG_HITERROR& he = g->config.hiterror;
+		const CONFIG_HITERROR def{};
+		// Read a number and keep it inside [lo, hi]; a missing or broken value gets the default.
+		auto readClamped = [&](const char* tag, int defValue, int lo, int hi, int& out) {
+			ReadXml_Int("config", "hiterror", tag, defValue, &out, hXml);
+			if (out < lo || out > hi) out = defValue;
+		};
+		ReadXml_PositiveIntAsBool("config", "hiterror", "enabled", def.enabled, &he.enabled, hXml);
+		ReadXml_PositiveIntAsBool("config", "hiterror", "showlines", def.showLines, &he.showLines, hXml);
+		ReadXml_PositiveIntAsBool("config", "hiterror", "showema", def.showEma, &he.showEma, hXml);
+		ReadXml_PositiveIntAsBool("config", "hiterror", "smoothema", def.smoothEma, &he.smoothEma, hXml);
+		readClamped("x", def.x, 0, 10000, he.x);
+		readClamped("y", def.y, 0, 10000, he.y);
+		readClamped("width", def.width, 20, 640, he.width);
+		readClamped("height", def.height, 2, 100, he.height);
+		readClamped("thickness", def.thickness, 1, 20, he.thickness);
+		readClamped("lines", def.lines, 1, 128, he.lines);
+		readClamped("fadems", def.fadeMs, 100, 10000, he.fadeMs);
+		readClamped("emastrength", def.emaStrength, 1, 100, he.emaStrength);
+		readClamped("range", def.range, 0, 2, he.range);
+		readClamped("colorpgreat", def.colorPgreat, 0, 0xFFFFFF, he.colorPgreat);
+		readClamped("colorgreat", def.colorGreat, 0, 0xFFFFFF, he.colorGreat);
+		readClamped("colorgood", def.colorGood, 0, 0xFFFFFF, he.colorGood);
+		readClamped("colorbad", def.colorBad, 0, 0xFFFFFF, he.colorBad);
+		readClamped("colorema", def.colorEma, 0, 0xFFFFFF, he.colorEma);
+	}
 	ReadXml_Int("config", "system", "resolution", 0, &g->config.system.resolution, hXml);
 	ReadXml_Int("config", "system", "screenmode", 0, &g->config.system.screenmode, hXml);
 	if (g->config.system.screenmode < 0 || g->config.system.screenmode > 2)

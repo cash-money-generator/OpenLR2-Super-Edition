@@ -4,6 +4,7 @@
 
 #include <chrono>
 
+#include "En_imgui.h"
 #include "Engine.h"
 #include "LR2.h"
 #include "Scene02_Songselect.h"
@@ -746,6 +747,12 @@ static void UpdateFastSlowDisplay(gameplay& gp, int player, int lane) {
 	gp.lastHitOffsetBySide[side] = gp.player[player].extendedColumnStats[lane].lastHitOffset;
 }
 
+// Tell the ImGui hit error bar about a judged hit (judge: 5 PGREAT, 4 GREAT, 3 GOOD, 2 BAD).
+static void ReportHitError(game *g, int player, int offset, int judge) {
+	const int (&judgetime)[6] = g->gameplay.player[player].judgetime;
+	ImGuiOverlay_OnHit(player, offset, judge, judgetime[3], judgetime[2]);
+}
+
 int ProcSinglenote(game *g, int lane, int keypress, int timing, int player) {
 	NoteStruct &note = g->gameplay.bmsobj_note[lane].notes[g->gameplay.bmsobj_note[lane].note_count];
 	EXTENDEDPLAYERSTATS& extendedStats = g->gameplay.player[player].extendedStats;
@@ -807,6 +814,7 @@ int ProcSinglenote(game *g, int lane, int keypress, int timing, int player) {
 			g->gameplay.autojudge_midcount++;
 			g->gameplay.autojudge_midsum += timing - (int)note.realTiming;
 			JudgeToScore(5, g, player, lane, 0);
+			ReportHitError(g, player, offset, 5);
 			g->gameplay.bmsobj_note[lane].noteVal = note.val;
 			PlaySound(&g->audio, &g->gameplay.keysound[g->gameplay.bmsobj_note[lane].noteVal], g->audio.chnStageKey[note.stage], note.stage);
 			note.active = -1;
@@ -830,6 +838,7 @@ int ProcSinglenote(game *g, int lane, int keypress, int timing, int player) {
 			g->gameplay.autojudge_midcount++;
 			g->gameplay.autojudge_midsum += timing - (int)note.realTiming;
 			JudgeToScore(4, g, player, lane, 0);
+			ReportHitError(g, player, offset, 4);
 			g->gameplay.bmsobj_note[lane].noteVal = note.val;
 			PlaySound(&g->audio, &g->gameplay.keysound[g->gameplay.bmsobj_note[lane].noteVal], g->audio.chnStageKey[note.stage], note.stage);
 			note.active = -1;
@@ -854,6 +863,7 @@ int ProcSinglenote(game *g, int lane, int keypress, int timing, int player) {
 			g->gameplay.autojudge_midcount++;
 			g->gameplay.autojudge_midsum += timing - (int)note.realTiming;
 			JudgeToScore(3, g, player, lane, 0);
+			ReportHitError(g, player, offset, 3);
 			g->gameplay.bmsobj_note[lane].noteVal = note.val;
 			PlaySound(&g->audio, &g->gameplay.keysound[g->gameplay.bmsobj_note[lane].noteVal], g->audio.chnStageKey[note.stage], note.stage);
 			note.active = -1;
@@ -879,6 +889,7 @@ int ProcSinglenote(game *g, int lane, int keypress, int timing, int player) {
 			g->gameplay.autojudge_midcount++;
 			g->gameplay.autojudge_midsum += timing - (int)note.realTiming;
 			JudgeToScore(2, g, player, lane, 0);
+			ReportHitError(g, player, offset, 2);
 			g->gameplay.bmsobj_note[lane].noteVal = note.val;
 			PlaySound(&g->audio, &g->gameplay.keysound[g->gameplay.bmsobj_note[lane].noteVal], g->audio.chnStageKey[note.stage], note.stage);
 			note.active = -1;
@@ -965,6 +976,7 @@ int ProcLongnote(game *g, int lane, int keypress, int timing, int player) {
 			PlaySound(&g->audio, &g->gameplay.keysound[g->gameplay.bmsobj_note[lane].noteVal], g->audio.chnStageKey[note.stage], note.stage);
 			note.active = 5;
 			note.lnHeadFast = isFast;
+			ReportHitError(g, player, offset, 5);
 			auto increment_extended = [](EXTENDEDPLAYERSTATS& stats, int offset) {
 				stats.lastFastSlow = 0;
 				stats.lastHitOffset = offset;
@@ -984,6 +996,7 @@ int ProcLongnote(game *g, int lane, int keypress, int timing, int player) {
 			PlaySound(&g->audio, &g->gameplay.keysound[g->gameplay.bmsobj_note[lane].noteVal], g->audio.chnStageKey[note.stage], note.stage);
 			note.active = 4;
 			note.lnHeadFast = isFast;
+			ReportHitError(g, player, offset, 4);
 			auto increment_extended = [](EXTENDEDPLAYERSTATS& stats, int offset, bool isFast) {
 				isFast ? stats.fast++ : stats.slow++;
 				stats.lastFastSlow = isFast ? 1 : 2;
@@ -1004,6 +1017,7 @@ int ProcLongnote(game *g, int lane, int keypress, int timing, int player) {
 			PlaySound(&g->audio, &g->gameplay.keysound[g->gameplay.bmsobj_note[lane].noteVal], g->audio.chnStageKey[note.stage], note.stage);
 			note.active = 3;
 			note.lnHeadFast = isFast;
+			ReportHitError(g, player, offset, 3);
 			auto increment_extended = [](EXTENDEDPLAYERSTATS& stats, int offset, bool isFast) {
 				isFast ? stats.fast++ : stats.slow++;
 				stats.lastFastSlow = isFast ? 1 : 2;
@@ -1024,6 +1038,7 @@ int ProcLongnote(game *g, int lane, int keypress, int timing, int player) {
 			PlaySound(&g->audio, &g->gameplay.keysound[g->gameplay.bmsobj_note[lane].noteVal], g->audio.chnStageKey[note.stage], note.stage);
 			note.active = 2;
 			note.lnHeadFast = isFast;
+			ReportHitError(g, player, offset, 2);
 			auto increment_extended = [](EXTENDEDPLAYERSTATS& stats, int offset, bool isFast) {
 				isFast ? stats.fast++ : stats.slow++;
 				stats.lastFastSlow = isFast ? 1 : 2;
@@ -2268,6 +2283,7 @@ int ProcS_Play(game *g, sqlite3* sql) {
 	}
 
 	SetObjectString(1, g->gameplay.targetScore.name, g->txtStruct.objectStr);
+	ImGuiOverlay_OnPlayStart(); // clear the hit error bar for the new play (also after a quick retry)
 	std::jthread(ProcGameThread, g).detach(); // removed SetThreadPriority(hG, -1);
 	return 1;
 }

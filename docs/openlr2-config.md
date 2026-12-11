@@ -148,6 +148,37 @@ Name of the internet ranking you want to see in the song list and on the result 
 
 Leave it empty to keep the normal LR2 ranking display. If the name does not match a folder, that ranking is not shown.
 
+## hiterror
+
+The hit error bar shows how early or late you hit each note during play. The centre line is a perfect hit. Hits to the left were early, hits to the right were late. Misses are not shown.
+
+The easiest way to change these is inside the game: open the popup and use the "Hit Error" section. Turn on "Edit position" there to see the bar and drag it with the mouse. The game saves the settings here when it quits.
+
+A value outside the allowed range is replaced with its default.
+
+| Name | Default | Allowed | Meaning |
+| --- | --- | --- | --- |
+| enabled | 0 | 0 or 1 | 1 shows the bar during play. |
+| showlines | 1 | 0 or 1 | 1 draws a line for each recent hit, coloured by its judgement. The lines fade out. |
+| showema | 1 | 0 or 1 | 1 draws a marker at your running average timing. |
+| smoothema | 0 | 0 or 1 | 1 makes the average marker glide to its new place instead of jumping. |
+| x | 5000 | 0 to 10000 | Centre of the bar, from the left edge, in hundredths of a percent of the screen width. 5000 is the middle. |
+| y | 6000 | 0 to 10000 | Centre of the bar, from the top edge, in hundredths of a percent of the screen height. |
+| width | 200 | 20 to 640 | Width of the bar. Sizes are in pixels of a 640×480 screen and grow with HD and Full HD. |
+| height | 12 | 2 to 100 | Height of the bar. |
+| thickness | 2 | 1 to 20 | Width of each line. |
+| lines | 30 | 1 to 128 | How many recent hits are shown. |
+| fadems | 1000 | 100 to 10000 | How long a hit line takes to fade out, in milliseconds. |
+| emastrength | 7 | 1 to 100 | How much each new hit moves the average, in percent. Higher reacts faster, lower is steadier. |
+| range | 0 | 0 to 2 | What the ends of the bar stand for. 0: the BAD window of the current judge rank (a hit at the end barely got a BAD). 1: the GOOD window. 2: 128 ms. |
+| colorpgreat | 11659775 | colour | Colour of PGREAT lines. |
+| colorgreat | 16770181 | colour | Colour of GREAT lines. |
+| colorgood | 16756500 | colour | Colour of GOOD lines. |
+| colorbad | 16711700 | colour | Colour of BAD lines. |
+| colorema | 16711680 | colour | Colour of the average marker. |
+
+Colours are written as one number: red × 65536 + green × 256 + blue. For example, pure red is 16711680.
+
 ## Example
 
 ```xml
@@ -175,5 +206,25 @@ Leave it empty to keep the normal LR2 ranking display. If the name does not matc
 	<network>
 		<display_ir></display_ir>
 	</network>
+	<hiterror>
+		<enabled>0</enabled>
+		<showlines>1</showlines>
+		<showema>1</showema>
+		<smoothema>0</smoothema>
+		<x>5000</x>
+		<y>6000</y>
+		<width>200</width>
+		<height>12</height>
+		<thickness>2</thickness>
+		<lines>30</lines>
+		<fadems>1000</fadems>
+		<emastrength>7</emastrength>
+		<range>0</range>
+		<colorpgreat>11659775</colorpgreat>
+		<colorgreat>16770181</colorgreat>
+		<colorgood>16756500</colorgood>
+		<colorbad>16711700</colorbad>
+		<colorema>16711680</colorema>
+	</hiterror>
 </config>
 ```

@@ -612,6 +612,28 @@ struct CONFIG_SYSTEM {
 	int imguiToggleKey{ 0x2D }; // Windows virtual-key code that opens/closes the ImGui popup (0x2D = Insert)
 };
 
+// Hit error bar drawn by the ImGui popup during play (openlr2-config.xml <hiterror>).
+struct CONFIG_HITERROR {
+	bool enabled{ false };
+	bool showLines{ true };    // one fading line per hit
+	bool showEma{ true };      // marker for the running average
+	bool smoothEma{ false };   // the average marker glides instead of jumping
+	int x{ 5000 };             // bar centre, 0.01 % of the screen width
+	int y{ 6000 };             // bar centre, 0.01 % of the screen height
+	int width{ 200 };          // in 640x480 pixels, scaled with the skin resolution
+	int height{ 12 };
+	int thickness{ 2 };
+	int lines{ 30 };           // how many recent hits are shown
+	int fadeMs{ 1000 };        // how long a hit line takes to fade out
+	int emaStrength{ 7 };      // weight of each new hit in the average, in %
+	int range{ 0 };            // what the bar's edge stands for: 0 = BAD window, 1 = GOOD window, 2 = 128 ms
+	int colorPgreat{ 0xB1E9FF }; // colours are 0xRRGGBB
+	int colorGreat{ 0xFFE485 };
+	int colorGood{ 0xFFAF14 };
+	int colorBad{ 0xFF0014 };
+	int colorEma{ 0xFF0000 };
+};
+
 struct CONFIG_TOOLS {
 	CSTR mp3enc_body{};
 	CSTR mp3enc_option_normal{};
@@ -642,6 +664,7 @@ struct ConfigStruct {
 	struct CONFIG_NETWORK network{};
 	struct CONFIG_COURSE course{};
 	struct CONFIG_TOOLS tools{};
+	struct CONFIG_HITERROR hiterror{};
 };
 
 struct STATUS {
