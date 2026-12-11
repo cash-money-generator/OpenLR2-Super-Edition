@@ -1,5 +1,6 @@
 ﻿#include "LR2_configsave.h"
 #include "En_xml.h"
+#include "En_imgui.h"
 #include <algorithm>
 #include <filesystem>
 #include <iterator>
@@ -632,6 +633,7 @@ int WriteOpenLr2ConfigXml(game *g, const char *filename){
 	fputs("\t<system>\n", pFile);
 	WriteXML_Tab2Int(pFile, "fullscreenfilter", (g->config).system.fullscreenfilter);
 	WriteXML_Tab2BoolAsInt(pFile, "fullscreenfitstretch", (g->config).system.fullscreenfitstretch);
+	WriteXML_Tab2Int(pFile, "imguitogglekey", (g->config).system.imguiToggleKey);
 	WriteXML_Tab2Int(pFile, "resolution", (g->config).system.resolution);
 	WriteXML_Tab2Int(pFile, "screenmode", (g->config).system.screenmode);
 	fputs("\t</system>\n", pFile);
@@ -1223,6 +1225,9 @@ int ReadOpenLr2Config(game* g, const char* filepath) {
 
 	ReadXml_Int("config", "system", "fullscreenfilter", 0, &g->config.system.fullscreenfilter, hXml);
 	ReadXml_PositiveIntAsBool("config", "system", "fullscreenfitstretch", false, &g->config.system.fullscreenfitstretch, hXml);
+	ReadXml_Int("config", "system", "imguitogglekey", 0x2D, &g->config.system.imguiToggleKey, hXml);
+	if (!ImGuiOverlay_IsAllowedToggleKey(g->config.system.imguiToggleKey))
+		g->config.system.imguiToggleKey = 0x2D; // Insert
 	ReadXml_Int("config", "system", "resolution", 0, &g->config.system.resolution, hXml);
 	ReadXml_Int("config", "system", "screenmode", 0, &g->config.system.screenmode, hXml);
 	if (g->config.system.screenmode < 0 || g->config.system.screenmode > 2)

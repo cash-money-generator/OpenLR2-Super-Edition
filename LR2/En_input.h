@@ -15,3 +15,6 @@ int InputToButton(inputStructure *is, CONFIG_INPUT *cfg_input, int player, int i
 int FindPressedKey(inputStructure * is);
 int FindPressedAxis(const inputStructure& is, AXISTYPE type);
 int WaitInput(inputStructure *is);
+
+// Mouse position in skin (game screen) coordinates, corrected for window scaling and fullscreen stretching.
+void GetSkinMousePoint(int* mouseX, int* mouseY);

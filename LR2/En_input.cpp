@@ -1,6 +1,7 @@
 ﻿#include "En_input.h"
 #include "En_timer.h"
 #include "En_graphic.h"
+#include "En_imgui.h"
 #include <DxLib.h>
 
 #ifndef _WIN32
@@ -63,6 +64,13 @@ static void FixMousePointWithClientPosition(int* mouseX, int* mouseY) {
 	*mouseY = scaleClientPointToSkin(cursorPoint.y, clientHeight, skinSizeY);
 }
 #endif // _WIN32
+
+void GetSkinMousePoint(int* mouseX, int* mouseY) {
+	GetMousePoint(mouseX, mouseY);
+#ifdef _WIN32
+	FixMousePointWithClientPosition(mouseX, mouseY);
+#endif // _WIN32
+}
 
 // TODO structure array rework
 int InitInputStructure2(inputStructure *is){ // Called on scene end
@@ -204,10 +212,7 @@ static void ProcessInput(inputStructure* is, int interval) {
 
 	if (GetWindowActiveFlag() == 0) return;
 
-	GetMousePoint(&mouseX, &mouseY);
-#ifdef _WIN32
-	FixMousePointWithClientPosition(&mouseX, &mouseY);
-#endif // _WIN32
+	GetSkinMousePoint(&mouseX, &mouseY);
 	is->mouse_moveX = mouseX - is->mouse_oldX;
 	is->mouse_moveY = mouseY - is->mouse_oldY;
 	is->mouse_moveflag = 0;
@@ -221,8 +226,12 @@ static void ProcessInput(inputStructure* is, int interval) {
 		is->mouse_moveflag = 1;
 		is->mouse_recentMoveTime = GetTimeWrap();
 	}
-	is->mousewheel = GetMouseWheelRotVol();
-	if ((GetMouseInput() & 1) == 0) {
+	// While the ImGui popup uses the mouse, the game sees no clicks or wheel.
+	const bool overlayBlocksMouse = ImGuiOverlay_BlocksMouse();
+	const int wheel = GetMouseWheelRotVol();
+	is->mousewheel = overlayBlocksMouse ? 0 : wheel;
+	const int mouseButtons = overlayBlocksMouse ? 0 : GetMouseInput();
+	if ((mouseButtons & 1) == 0) {
 		is->is_doubleclick = 0;
 		if (is->mouse_buttonL == 0 || is->mouse_buttonL == 3) {
 			is->mouse_buttonL = 0;
@@ -250,7 +259,7 @@ static void ProcessInput(inputStructure* is, int interval) {
 		}
 	}
 
-	if ((GetMouseInput() & 2) == 0) {
+	if ((mouseButtons & 2) == 0) {
 		if (is->mouse_buttonR == 0 || is->mouse_buttonR == 3) {
 			is->mouse_buttonR = 0;
 		}
@@ -265,7 +274,7 @@ static void ProcessInput(inputStructure* is, int interval) {
 		is->mouse_buttonR = 1;
 	}
 
-	if ((GetMouseInput() & 4) == 0) {
+	if ((mouseButtons & 4) == 0) {
 		if ((is->mouse_buttonW == 0) || (is->mouse_buttonW == 3)) {
 			is->mouse_buttonW = 0;
 		}
@@ -286,6 +295,8 @@ static void ProcessInput(inputStructure* is, int interval) {
 	//key
 	GetTimeWrap();
 	keyError = GetHitKeyStateAll(new_keyInput);
+	// While the ImGui popup uses the keyboard (or waits for a new open/close key), the game sees no keys.
+	if (ImGuiOverlay_BlocksKeyboard()) std::fill_n(new_keyInput, 256, 0);
 	GetTimeWrap();
 
 	GetTimeWrap();
