@@ -22,10 +22,6 @@ jobs:
             build-config: RelWithDebInfo
             build-preset: windows-vs-x64-relwithdebinfo
             package-name: OpenLR2-x64
-          - config-preset: windows-vs-x86
-            build-config: RelWithDebInfo
-            build-preset: windows-vs-x86-relwithdebinfo
-            package-name: OpenLR2-x86
 
     steps:
       - name: Checkout
