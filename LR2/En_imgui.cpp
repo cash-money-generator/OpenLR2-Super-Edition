@@ -4,6 +4,7 @@
 #include "LR2_scene.h"
 #include "Unrandomizer_SeedMap5K.h"
 #include "Unrandomizer_SeedMap7K.h"
+#include "fun/Fun.h"
 
 #include <DxLib.h>
 
@@ -731,6 +732,7 @@ void DrawWindows() {
 
 		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
 		if (ImGui::CollapsingHeader("Hit Error")) DrawHitErrorSettings();
+		if (ImGui::CollapsingHeader("Fun")) Fun_Draw(*s_game, s_scale);
 	}
 	ImGui::End();
 	if (!open) SetVisible(false);
@@ -867,12 +869,14 @@ bool ImGuiOverlay_BlocksKeyboard() {
 void ImGuiOverlay_OnHit(int player, int offset, int judge, int goodWindow, int badWindow) {
 	if (!s_ready || player != 0) return; // 1P only (DP is player 0 too); battle mode's 2P is left out
 	if (judge < 2 || judge > 5) return;
+	Fun_OnHit(offset);
 	std::lock_guard lock(s_hitsMutex);
 	if (s_pendingHits.size() < MAX_PENDING_HITS) s_pendingHits.push_back({ offset, judge, goodWindow, badWindow });
 }
 
 void ImGuiOverlay_OnPlayStart() {
 	if (!s_ready) return;
+	Fun_OnPlayStart(s_game->sSelect.metaSelected.title.c_str(), s_game->sSelect.metaSelected.subtitle.c_str());
 	std::lock_guard lock(s_hitsMutex);
 	s_pendingHits.clear();
 	s_hitsReset = true;

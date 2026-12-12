@@ -147,6 +147,15 @@
     <ClInclude Include="..\LR2\En_imgui.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\LR2\fun\BmsNotes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\LR2\fun\Fun.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\LR2\fun\OsuMania.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\LR2\En_fileutil.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -177,6 +186,15 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\LR2\En_imgui.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LR2\fun\BmsNotes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LR2\fun\Fun.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LR2\fun\OsuMania.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\LR2\En_input.cpp">

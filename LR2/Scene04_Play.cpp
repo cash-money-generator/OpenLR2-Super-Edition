@@ -5,6 +5,7 @@
 #include <chrono>
 
 #include "En_imgui.h"
+#include "fun/Fun.h"
 #include "Engine.h"
 #include "LR2.h"
 #include "Scene02_Songselect.h"
@@ -788,6 +789,7 @@ int ProcSinglenote(game *g, int lane, int keypress, int timing, int player) {
 		//passed note
 		if ((double)timing - note.realTiming > (double)g->gameplay.player[player].judgetime[2] && g->gameplay.player[player].note_current < g->gameplay.player[player].totalnotes) {
 			ApplyJudgeNote(1, g, player, lane, &g->timer1, 0);
+			Fun_OnMiss(player, false);
 			g->gameplay.bmsobj_note[lane].noteVal = note.val;
 			note.active = -1;
 			g->gameplay.bmsobj_note[lane].note_count++;
@@ -948,6 +950,7 @@ int ProcLongnote(game *g, int lane, int keypress, int timing, int player) {
 
 	if ((double)timing - note.realTiming > (double)g->gameplay.player[player].judgetime[3] && note.active <= 0) {
 		ApplyJudgeNote(1, g, player, lane, &g->timer1, 0);
+		Fun_OnMiss(player, true);
 		g->gameplay.bmsobj_note[lane].noteVal = note.val;
 		note.active = -1;
 		g->gameplay.bmsobj_note[lane].note_count++;
@@ -1076,6 +1079,7 @@ int ProcLongnote(game *g, int lane, int keypress, int timing, int player) {
 
 	else if (keypress == 2) {
 		if ((int)note.realTiming_ln < timing && note.active > 0) {
+			Fun_OnLongNoteEnd(player, extendedColumnStats.lastHitOffset, 0);
 			bool& isFast = note.lnHeadFast;
 			if (note.active < 4) {
 				ResetTimeLapse(70 + lane, &g->timer1);
@@ -1104,6 +1108,7 @@ int ProcLongnote(game *g, int lane, int keypress, int timing, int player) {
 		}
 	}
 	else if (keypress == 3 && note.active > 0) {
+		Fun_OnLongNoteEnd(player, extendedColumnStats.lastHitOffset, timing - (int)note.realTiming_ln);
 		bool& isFast = note.lnHeadFast;
 		if (g->gameplay.player[player].judgetime[3] + timing < (int)note.realTiming_ln) {
 			StopSound(&g->audio, &g->gameplay.keysound[g->gameplay.bmsobj_note[lane].noteVal]);
