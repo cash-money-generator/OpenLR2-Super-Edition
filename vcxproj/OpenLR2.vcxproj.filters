@@ -147,13 +147,13 @@
     <ClInclude Include="..\LR2\En_imgui.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\LR2\fun\BmsNotes.h">
+    <ClInclude Include="..\LR2\extras\BmsNotes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\LR2\fun\Fun.h">
+    <ClInclude Include="..\LR2\extras\Extras.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\LR2\fun\OsuMania.h">
+    <ClInclude Include="..\LR2\extras\OsuMania.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\LR2\En_fileutil.h">
@@ -188,13 +188,13 @@
     <ClCompile Include="..\LR2\En_imgui.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\LR2\fun\BmsNotes.cpp">
+    <ClCompile Include="..\LR2\extras\BmsNotes.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\LR2\fun\Fun.cpp">
+    <ClCompile Include="..\LR2\extras\Extras.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\LR2\fun\OsuMania.cpp">
+    <ClCompile Include="..\LR2\extras\OsuMania.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\LR2\En_input.cpp">

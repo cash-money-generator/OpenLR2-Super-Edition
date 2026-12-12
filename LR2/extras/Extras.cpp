@@ -1,5 +1,5 @@
 #include "../structure.h" // first, like the rest of the game (winsock2 before windows.h)
-#include "Fun.h"
+#include "Extras.h"
 #include "BmsNotes.h"
 #include "OsuMania.h"
 #include "../En_fileutil.h"
@@ -160,9 +160,9 @@ void DrawOd(float scale) {
 
 } // namespace
 
-void Fun_Draw(game& g, float scale) {
+void Extras_Draw(game& g, float scale) {
 	const float width = 320.0f * scale;
-	ImGui::PushID("fun");
+	ImGui::PushID("extras");
 
 	ImGui::SeparatorText("Star rating");
 	if (ImGui::Button("Calculate star rating")) CalculateStars(g);
@@ -206,24 +206,24 @@ void Fun_Draw(game& g, float scale) {
 	ImGui::PopID();
 }
 
-void Fun_OnPlayStart(const char* title, const char* subtitle) {
+void Extras_OnPlayStart(const char* title, const char* subtitle) {
 	std::string full = FullTitle(title, subtitle);
 	std::lock_guard lock(s_playMutex);
 	s_newPlay = true;
 	s_newTitle = std::move(full);
 }
 
-void Fun_OnHit(int offset) {
+void Extras_OnHit(int offset) {
 	Record({ Judged::Type::Hit, offset, 0 });
 }
 
-void Fun_OnMiss(int player, bool longNote) {
+void Extras_OnMiss(int player, bool longNote) {
 	if (player != 0) return;
 	Record({ Judged::Type::Miss, 0, 0 });
 	if (longNote) Record({ Judged::Type::Miss, 0, 0 }); // its release is missed too
 }
 
-void Fun_OnLongNoteEnd(int player, int headOffset, int offset) {
+void Extras_OnLongNoteEnd(int player, int headOffset, int offset) {
 	if (player != 0) return;
 	Record({ Judged::Type::Release, offset, headOffset });
 }
