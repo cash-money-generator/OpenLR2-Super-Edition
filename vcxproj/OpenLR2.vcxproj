@@ -34,6 +34,9 @@
     <ClInclude Include="..\LR2\En_fileutil.h" />
     <ClInclude Include="..\LR2\En_graphic.h" />
     <ClInclude Include="..\LR2\En_imgui.h" />
+    <ClInclude Include="..\LR2\extras\BmsNotes.h" />
+    <ClInclude Include="..\LR2\extras\Extras.h" />
+    <ClInclude Include="..\LR2\extras\OsuMania.h" />
     <ClInclude Include="..\LR2\En_input.h" />
     <ClInclude Include="..\LR2\En_recordmovie.h" />
     <ClInclude Include="..\LR2\En_timer.h" />
@@ -83,6 +86,9 @@
     <ClCompile Include="..\LR2\En_fileutil.cpp" />
     <ClCompile Include="..\LR2\En_graphic.cpp" />
     <ClCompile Include="..\LR2\En_imgui.cpp" />
+    <ClCompile Include="..\LR2\extras\BmsNotes.cpp" />
+    <ClCompile Include="..\LR2\extras\Extras.cpp" />
+    <ClCompile Include="..\LR2\extras\OsuMania.cpp" />
     <ClCompile Include="..\LR2\En_input.cpp" />
     <ClCompile Include="..\LR2\En_recordmovie.cpp" />
     <ClCompile Include="..\LR2\En_timer.cpp" />
