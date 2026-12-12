@@ -707,6 +707,34 @@ void DrawHitErrorSettings() {
 	ImGui::PopID();
 }
 
+// The limit on how far the game's judge timing autoadjust can go (openlr2-config.xml <play>).
+void DrawAutoadjustSettings() {
+	CONFIG_PLAY& cfg = s_game->config.play;
+	constexpr int LIMIT = 199; // the game's own range for the judge timing
+	ImGui::PushID("autoadjust");
+
+	ImGui::Checkbox("Limit autoadjust", &cfg.autoadjustClamp);
+	ImGui::SameLine();
+	HelpMarker("Keeps autoadjust from moving the judge timing below the lowest or above the highest value.\n\n"
+		"A judge timing you set by hand is not changed. If it's already outside the limits, autoadjust only moves it back toward them.\n\n"
+		"Ctrl+click a slider to type a number.");
+
+	ImGui::BeginDisabled(!cfg.autoadjustClamp);
+	ImGui::PushItemWidth(160.0f * s_scale);
+	// Dragging one past the other takes the other along.
+	if (ImGui::SliderInt("Lowest", &cfg.autoadjustClampMin, -LIMIT, LIMIT, "%d", ImGuiSliderFlags_AlwaysClamp))
+		cfg.autoadjustClampMax = std::max(cfg.autoadjustClampMax, cfg.autoadjustClampMin);
+	if (ImGui::SliderInt("Highest", &cfg.autoadjustClampMax, -LIMIT, LIMIT, "%d", ImGuiSliderFlags_AlwaysClamp))
+		cfg.autoadjustClampMin = std::min(cfg.autoadjustClampMin, cfg.autoadjustClampMax);
+	ImGui::PopItemWidth();
+	ImGui::EndDisabled();
+
+	if (cfg.autoadjustClamp && cfg.autojudge == OPTION_AUTOADJUST_OFF)
+		ImGui::TextWrapped("Autoadjust is OFF in the game's options, so this limit does nothing right now.");
+
+	ImGui::PopID();
+}
+
 // Where the popup window is. ImGui can't remember this itself, because that needs an imgui.ini.
 struct WindowPlacement {
 	ImVec2 screen;        // screen size the window was last placed for
@@ -786,6 +814,7 @@ void DrawWindows() {
 
 		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
 		if (ImGui::CollapsingHeader("Hit Error")) DrawHitErrorSettings();
+		if (ImGui::CollapsingHeader("Autoadjust")) DrawAutoadjustSettings();
 		if (ImGui::CollapsingHeader("Extras")) Extras_Draw(*s_game, s_scale);
 	}
 	ImGui::End();

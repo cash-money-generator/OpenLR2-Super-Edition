@@ -76,7 +76,9 @@ While reading the file, a number less than 0 or greater than 2 is replaced with 
 
 ### autoadjustclamp
 
-Limits how far judge timing autoadjust can move the judge timing. This works with the ON and RESET autoadjust types.
+Limits how far judge timing autoadjust can move the judge timing. This works with the ON, SILENT and RESET autoadjust types.
+
+The easiest way to change this and the two values below is inside the game: open the popup and use the "Autoadjust" section. The game saves them here when it quits.
 
 | Value | Result |
 | --- | --- |
