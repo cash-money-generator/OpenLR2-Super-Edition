@@ -637,6 +637,13 @@ int WriteOpenLr2ConfigXml(game *g, const char *filename){
 	WriteXML_Tab2Str(pFile, "display_ir", (g->config).network.displayIr);
 	fputs("\t</network>\n", pFile);
 
+	fputs("\t<popup>\n", pFile);
+	WriteXML_Tab2Int(pFile, "x", (g->config).popup.x);
+	WriteXML_Tab2Int(pFile, "y", (g->config).popup.y);
+	WriteXML_Tab2Int(pFile, "width", (g->config).popup.width);
+	WriteXML_Tab2Int(pFile, "height", (g->config).popup.height);
+	fputs("\t</popup>\n", pFile);
+
 	fputs("\t<play>\n", pFile);
 	WriteXML_Tab2BoolAsInt(pFile, "autoadjustclamp", (g->config).play.autoadjustClamp);
 	WriteXML_Tab2Int(pFile, "autoadjustclampmax", (g->config).play.autoadjustClampMax);
@@ -1242,6 +1249,18 @@ int ReadOpenLr2Config(game* g, const char* filepath) {
 	if (g->config.play.lift[PLAYER_1] != 0) g->config.play.lift[PLAYER_1] = 1;
 	g->config.play.lift[PLAYER_2] = g->config.play.lift[PLAYER_1];
 	ReadXml_PositiveIntAsBool("config", "play", "newrandomrestart", false, &g->config.play.newRandomRestart, hXml);
+	{
+		CONFIG_POPUP& popup = g->config.popup;
+		ReadXml_Int("config", "popup", "x", 0, &popup.x, hXml);
+		ReadXml_Int("config", "popup", "y", 0, &popup.y, hXml);
+		ReadXml_Int("config", "popup", "width", 0, &popup.width, hXml);
+		ReadXml_Int("config", "popup", "height", 0, &popup.height, hXml);
+		// Past the left or top edge is allowed, ImGui itself keeps part of the window on screen.
+		auto outside = [](int value, int lo, int hi) { return value < lo || value > hi; };
+		if (outside(popup.x, -50000, 10000) || outside(popup.y, -10000, 10000)
+			|| outside(popup.width, 1, 50000) || outside(popup.height, 1, 10000))
+			popup = CONFIG_POPUP{};
+	}
 
 	ReadXml_Str("config", "skin", "courseresult", "", &g->config.skin.skinFilePath[15], hXml);
 

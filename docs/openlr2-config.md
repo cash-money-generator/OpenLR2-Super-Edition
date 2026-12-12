@@ -179,6 +179,19 @@ A value outside the allowed range is replaced with its default.
 
 Colours are written as one number: red × 65536 + green × 256 + blue. For example, pure red is 16711680.
 
+## popup
+
+Where the in-game popup window is, and how big. The easiest way to change it is inside the game: drag the window, or drag one of its edges or corners. Double-click its bottom right corner to fit it to its contents. The game saves it here when it quits.
+
+Everything is relative to the screen, so the window keeps its place when the resolution changes. If a value is outside the allowed range, or `width` or `height` is 0, the window opens in the top left corner, sized to fit its contents.
+
+| Name | Default | Allowed | Meaning |
+| --- | --- | --- | --- |
+| x | 0 | -50000 to 10000 | Left edge of the window, in hundredths of a percent of the screen width. |
+| y | 0 | -10000 to 10000 | Top edge of the window, in hundredths of a percent of the screen height. |
+| width | 0 | 0 to 50000 | Width of the window, in hundredths of a percent of the screen *height*, because the text size follows the height too. |
+| height | 0 | 0 to 10000 | Height of the window, in hundredths of a percent of the screen height. |
+
 ## Example
 
 ```xml
@@ -226,5 +239,11 @@ Colours are written as one number: red × 65536 + green × 256 + blue. For examp
 		<colorbad>16711700</colorbad>
 		<colorema>16711680</colorema>
 	</hiterror>
+	<popup>
+		<x>0</x>
+		<y>0</y>
+		<width>0</width>
+		<height>0</height>
+	</popup>
 </config>
 ```

@@ -634,6 +634,15 @@ struct CONFIG_HITERROR {
 	int colorEma{ 0xFF0000 };
 };
 
+// Where the ImGui popup window is (openlr2-config.xml <popup>).
+// Width and height 0 = never moved or resized: top left corner, sized to its contents.
+struct CONFIG_POPUP {
+	int x{ 0 };      // left edge, 0.01 % of the screen width
+	int y{ 0 };      // top edge, 0.01 % of the screen height
+	int width{ 0 };  // 0.01 % of the screen *height*, because the text size follows the height too
+	int height{ 0 }; // 0.01 % of the screen height
+};
+
 struct CONFIG_TOOLS {
 	CSTR mp3enc_body{};
 	CSTR mp3enc_option_normal{};
@@ -665,6 +674,7 @@ struct ConfigStruct {
 	struct CONFIG_COURSE course{};
 	struct CONFIG_TOOLS tools{};
 	struct CONFIG_HITERROR hiterror{};
+	struct CONFIG_POPUP popup{};
 };
 
 struct STATUS {

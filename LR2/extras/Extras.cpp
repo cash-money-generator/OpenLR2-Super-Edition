@@ -140,8 +140,8 @@ void Help(const char* text) {
 	}
 }
 
-void WrappedText(const std::string& text, float width) {
-	ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+void WrappedText(const std::string& text) {
+	ImGui::PushTextWrapPos(0.0f); // the edge of the window
 	ImGui::TextUnformatted(text.c_str());
 	ImGui::PopTextWrapPos();
 }
@@ -161,7 +161,6 @@ void DrawOd(float scale) {
 } // namespace
 
 void Extras_Draw(game& g, float scale) {
-	const float width = 320.0f * scale;
 	ImGui::PushID("extras");
 
 	ImGui::SeparatorText("Star rating");
@@ -171,9 +170,9 @@ void Extras_Draw(game& g, float scale) {
 		"The chart is rated as it was made, without RANDOM or other options.\n\n"
 		"Formulas from osu!, Copyright (c) ppy Pty Ltd, MIT licence.");
 	if (s_stars.done) {
-		if (!s_stars.title.empty()) WrappedText(s_stars.title, width);
+		if (!s_stars.title.empty()) WrappedText(s_stars.title);
 		if (!s_stars.error.empty()) {
-			WrappedText(s_stars.error, width);
+			WrappedText(s_stars.error);
 		}
 		else {
 			const BmsNotes& chart = s_stars.chart;
@@ -190,9 +189,9 @@ void Extras_Draw(game& g, float scale) {
 		"Long notes also count their release, and holding one to the end is a perfect release.\n\n"
 		"Change the OD and press the button again to compare.");
 	if (s_score.done) {
-		if (!s_score.title.empty()) WrappedText(s_score.title, width);
+		if (!s_score.title.empty()) WrappedText(s_score.title);
 		if (!s_score.error.empty()) {
-			WrappedText(s_score.error, width);
+			WrappedText(s_score.error);
 		}
 		else {
 			const OsuMania::Score& score = s_score.score;

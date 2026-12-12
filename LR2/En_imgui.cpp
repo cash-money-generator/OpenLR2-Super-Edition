@@ -402,7 +402,7 @@ void DrawLaneButtons(Unrandomizer& u) {
 	}
 }
 
-void DrawRandomHistory(Unrandomizer& u, float width) {
+void DrawRandomHistory(Unrandomizer& u) {
 	const bool open = ImGui::TreeNode("Random History");
 	ImGui::SameLine();
 	HelpMarker("Double click the contents of a row to select it as the current random");
@@ -411,7 +411,7 @@ void DrawRandomHistory(Unrandomizer& u, float width) {
 	const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter
 		| ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchSame;
 	const float height = ImGui::GetTextLineHeightWithSpacing() * 8;
-	if (ImGui::BeginTable("RandomHistory", 2, flags, ImVec2(width, height))) {
+	if (ImGui::BeginTable("RandomHistory", 2, flags, ImVec2(0.0f, height))) {
 		ImGui::TableSetupScrollFreeze(0, 1);
 		ImGui::TableSetupColumn("Song Title");
 		ImGui::TableSetupColumn("Random");
@@ -451,9 +451,7 @@ void DrawUnrandomizer() {
 	}
 
 	DrawLaneButtons(u);
-	const ImGuiStyle& style = ImGui::GetStyle();
-	const float lanesWidth = u.keymode * 50.0f * s_scale + (u.keymode - 1) * style.ItemSpacing.x;
-	DrawRandomHistory(u, std::max(lanesWidth, 300.0f * s_scale));
+	DrawRandomHistory(u);
 
 	ImGui::TextUnformatted("Controls");
 	if (!IsLaneOrderPossible(u)) {
@@ -709,10 +707,62 @@ void DrawHitErrorSettings() {
 	ImGui::PopID();
 }
 
+// Where the popup window is. ImGui can't remember this itself, because that needs an imgui.ini.
+struct WindowPlacement {
+	ImVec2 screen;        // screen size the window was last placed for
+	int settleFrames = 0; // frames left until ImGui is done sizing the window after that
+	ImVec2 pos, size;     // as of the last frame
+};
+WindowPlacement s_placement;
+
+// Call before Begin. Puts the window in its saved place when it first opens, and again when
+// the screen size changes (skins can have different resolutions).
+void PlaceWindow(const ImVec2& screen) {
+	const ImVec2 minSize(200.0f * s_scale, 80.0f * s_scale);
+	ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(minSize.x, screen.x), std::min(minSize.y, screen.y)), screen);
+
+	WindowPlacement& w = s_placement;
+	if (screen.x == w.screen.x && screen.y == w.screen.y) return;
+	w.screen = screen;
+	w.settleFrames = 5;
+	const CONFIG_POPUP& cfg = s_game->config.popup;
+	if (cfg.width > 0 && cfg.height > 0) {
+		ImGui::SetNextWindowPos(ImVec2(std::round(cfg.x * screen.x / 10000.0f), std::round(cfg.y * screen.y / 10000.0f)), ImGuiCond_Always);
+		ImGui::SetNextWindowSize(ImVec2(std::round(cfg.width * screen.y / 10000.0f), std::round(cfg.height * screen.y / 10000.0f)), ImGuiCond_Always);
+	}
+	else {
+		ImGui::SetNextWindowPos(ImVec2(16.0f * s_scale, 16.0f * s_scale), ImGuiCond_Always);
+		ImGui::SetNextWindowSize(ImVec2(0.0f, 0.0f), ImGuiCond_Always); // fit the contents
+	}
+}
+
+// Call between Begin and End. Writes the place into the config once the user changes it.
+void RememberWindow() {
+	WindowPlacement& w = s_placement;
+	const ImVec2 pos = ImGui::GetWindowPos();
+	const ImVec2 size = ImGui::IsWindowCollapsed() ? w.size : ImGui::GetWindowSize(); // collapsed: only the title bar
+	const bool changed = pos.x != w.pos.x || pos.y != w.pos.y || size.x != w.size.x || size.y != w.size.y;
+	w.pos = pos;
+	w.size = size;
+	if (w.settleFrames > 0) {
+		w.settleFrames--; // not moved by the user, just placed
+		return;
+	}
+	if (!changed || w.screen.x <= 0.0f || w.screen.y <= 0.0f || size.x <= 0.0f || size.y <= 0.0f) return;
+	auto part = [](float value, float whole) { return static_cast<int>(std::lround(value / whole * 10000.0f)); };
+	CONFIG_POPUP& cfg = s_game->config.popup;
+	cfg.x = part(pos.x, w.screen.x);
+	cfg.y = part(pos.y, w.screen.y);
+	cfg.width = part(size.x, w.screen.y);
+	cfg.height = part(size.y, w.screen.y);
+}
+
 void DrawWindows() {
-	ImGui::SetNextWindowPos(ImVec2(16.0f * s_scale, 16.0f * s_scale), ImGuiCond_FirstUseEver);
+	PlaceWindow(ImGui::GetIO().DisplaySize);
 	bool open = true;
-	if (ImGui::Begin("OpenLR2", &open, ImGuiWindowFlags_AlwaysAutoResize)) {
+	const bool expanded = ImGui::Begin("OpenLR2", &open, ImGuiWindowFlags_HorizontalScrollbar);
+	RememberWindow();
+	if (expanded) {
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted("Open/close key:");
 		ImGui::SameLine();
@@ -725,10 +775,14 @@ void DrawWindows() {
 			std::chrono::steady_clock::now() - s_startTime).count();
 		char uptime[32];
 		std::snprintf(uptime, sizeof(uptime), "%02lld:%02lld:%02lld", seconds / 3600, (seconds / 60) % 60, seconds % 60);
-		ImGui::SameLine();
-		const float freeSpace = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(uptime).x;
-		if (freeSpace > 0.0f) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + freeSpace);
-		ImGui::TextUnformatted(uptime);
+		// Drawn directly instead of as an item, so that it doesn't count as contents: it's always at the
+		// right edge, and fitting the window to its contents could then never make it narrower.
+		const ImGuiStyle& style = ImGui::GetStyle();
+		const float uptimeX = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(uptime).x;
+		if (uptimeX >= ImGui::GetItemRectMax().x + style.ItemSpacing.x) {
+			ImGui::GetWindowDrawList()->AddText(ImVec2(uptimeX, ImGui::GetItemRectMin().y + style.FramePadding.y),
+				ImGui::GetColorU32(ImGuiCol_Text), uptime);
+		}
 
 		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
 		if (ImGui::CollapsingHeader("Hit Error")) DrawHitErrorSettings();
