@@ -663,6 +663,7 @@ int WriteOpenLr2ConfigXml(game *g, const char *filename){
 	fputs("\t</skin>\n", pFile);
 
 	fputs("\t<system>\n", pFile);
+	WriteXML_Tab2BoolAsInt(pFile, "discordpresence", (g->config).system.discordPresence);
 	WriteXML_Tab2Int(pFile, "fullscreenfilter", (g->config).system.fullscreenfilter);
 	WriteXML_Tab2BoolAsInt(pFile, "fullscreenfitstretch", (g->config).system.fullscreenfitstretch);
 	WriteXML_Tab2Int(pFile, "imguitogglekey", (g->config).system.imguiToggleKey);
@@ -1277,6 +1278,7 @@ int ReadOpenLr2Config(game* g, const char* filepath) {
 
 	ReadXml_Str("config", "skin", "courseresult", "", &g->config.skin.skinFilePath[15], hXml);
 
+	ReadXml_PositiveIntAsBool("config", "system", "discordpresence", false, &g->config.system.discordPresence, hXml);
 	ReadXml_Int("config", "system", "fullscreenfilter", 0, &g->config.system.fullscreenfilter, hXml);
 	ReadXml_PositiveIntAsBool("config", "system", "fullscreenfitstretch", false, &g->config.system.fullscreenfitstretch, hXml);
 	ReadXml_Int("config", "system", "imguitogglekey", 0x2D, &g->config.system.imguiToggleKey, hXml);

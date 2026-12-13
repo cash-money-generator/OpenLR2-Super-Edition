@@ -50,6 +50,15 @@ What to do when the picture and the monitor are not the same shape.
 | 0 | Keep the picture's shape. Bars may appear on the sides or on the top and bottom. |
 | 1 | Stretch the picture until it fills the screen. It may look wider or taller than it should. |
 
+### discordpresence
+
+Shows the song you're playing on your Discord profile, with the folder or search you opened it from and a link to the song's page on [STELLAVERSE IR](https://ir.stellabms.xyz/). The easiest way to change it is inside the game: open the popup and use "Discord Rich Presence" in the "Extras" section.
+
+| Value | Result |
+| --- | --- |
+| 0 | Off. The game does not contact Discord. |
+| 1 | On. This needs the Discord app on the same PC. |
+
 ### imguitogglekey
 
 The key that opens and closes the in-game popup window. The default is `45`, the Insert key.
@@ -213,6 +222,7 @@ If you can't read the popup anymore, close the game and delete the three colour 
 		<fullscreenfilter>0</fullscreenfilter>
 		<fullscreenfitstretch>0</fullscreenfitstretch>
 		<imguitogglekey>45</imguitogglekey>
+		<discordpresence>0</discordpresence>
 		<screenmode>1</screenmode>
 	</system>
 	<play>

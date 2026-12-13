@@ -1,5 +1,6 @@
 #include "structure.h" // first, like the rest of the game (winsock2 before windows.h)
 #include "En_imgui.h"
+#include "En_discord.h"
 #include "En_input.h"
 #include "LR2_scene.h"
 #include "Unrandomizer_SeedMap5K.h"
@@ -769,6 +770,17 @@ void DrawThemeSettings() {
 	ImGui::PopID();
 }
 
+void DrawDiscordSettings() {
+	bool& enabled = s_game->config.system.discordPresence;
+	ImGui::SeparatorText("Discord");
+	ImGui::Checkbox("Discord Rich Presence", &enabled);
+	ImGui::SameLine();
+	HelpMarker("Shows on your Discord profile which song you're playing and the folder or search you opened it from. "
+		"Others can click it to open the song's page on STELLAVERSE IR.\n\n"
+		"Needs the Discord app on this PC. While this is off, the game doesn't contact Discord.");
+	if (enabled && !DiscordPresence_IsConnected()) ImGui::TextDisabled("Looking for Discord...");
+}
+
 void DrawHitErrorSettings() {
 	CONFIG_HITERROR& cfg = s_game->config.hiterror;
 	HitError& h = s_hitError;
@@ -971,6 +983,7 @@ void DrawWindows() {
 		if (ImGui::CollapsingHeader("Autoadjust")) DrawAutoadjustSettings();
 		if (ImGui::CollapsingHeader("Extras")) {
 			DrawThemeSettings();
+			DrawDiscordSettings();
 			Extras_Draw(*s_game, s_scale);
 		}
 	}
@@ -1025,6 +1038,7 @@ void ImGuiOverlay_Init(game* g) {
 
 void ImGuiOverlay_Shutdown() {
 	if (!s_ready) return;
+	DiscordPresence_Shutdown();
 	SetHookWinProc(nullptr);
 	SetGraphicsDeviceLostCallbackFunction(nullptr, nullptr);
 	ShutdownRenderer();
@@ -1041,6 +1055,7 @@ void ImGuiOverlay_Render() {
 	if (s_ready) {
 		ProcessRandomResults();
 		ProcessHits();
+		DiscordPresence_Update(*s_game);
 	}
 
 	// With the popup closed, ImGui still draws a frame for the hit error bar during play.

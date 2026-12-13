@@ -610,6 +610,7 @@ struct CONFIG_SYSTEM {
 	bool fullscreenfitstretch{};
 	int oldConfigScreenMode{}; // We use our own \ref screenmode now
 	int imguiToggleKey{ 0x2D }; // Windows virtual-key code that opens/closes the ImGui popup (0x2D = Insert)
+	bool discordPresence{ false }; // show the current song on the player's Discord profile
 };
 
 // Hit error bar drawn by the ImGui popup during play (openlr2-config.xml <hiterror>).
