@@ -197,6 +197,66 @@ bool EnsureRenderer() {
 	return true;
 }
 
+ImVec4 RgbToVec4(int rgb, float alpha = 1.0f) {
+	return ImVec4(((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, alpha);
+}
+
+// Put the popup's colours from the config into ImGui's style. ImGui has about 60 colours. They all start
+// as its dark theme, and then everything blue follows the accent colour, keeping its shade and transparency.
+// A colour that is still the default changes nothing, so the default theme is exactly ImGui's.
+void ApplyTheme() {
+	const CONFIG_POPUPTHEME& cfg = s_game->config.popupTheme;
+	const CONFIG_POPUPTHEME def{};
+	ImGuiStyle dark;
+	ImGui::StyleColorsDark(&dark);
+	ImVec4* colors = dark.Colors;
+
+	if (cfg.accent != def.accent) {
+		const ImVec4 from = RgbToVec4(def.accent), to = RgbToVec4(cfg.accent);
+		float fromH, fromS, fromV, toH, toS, toV;
+		ImGui::ColorConvertRGBtoHSV(from.x, from.y, from.z, fromH, fromS, fromV);
+		ImGui::ColorConvertRGBtoHSV(to.x, to.y, to.z, toH, toS, toV);
+		for (int i = 0; i < ImGuiCol_COUNT; i++) {
+			ImVec4& c = colors[i];
+			float h, s, v;
+			ImGui::ColorConvertRGBtoHSV(c.x, c.y, c.z, h, s, v);
+			if (s < 0.3f || h < 0.5f || h > 0.7f) continue; // not blue
+			h += toH - fromH;
+			h -= std::floor(h);
+			s = std::min(1.0f, s * toS / fromS);
+			v = std::min(1.0f, v * toV / fromV);
+			ImGui::ColorConvertHSVtoRGB(h, s, v, c.x, c.y, c.z);
+		}
+	}
+
+	const ImVec4 background = RgbToVec4(cfg.background), text = RgbToVec4(cfg.text);
+	if (cfg.background != def.background) {
+		auto shade = [&](float change, float alpha) {
+			return ImVec4(std::clamp(background.x + change, 0.0f, 1.0f), std::clamp(background.y + change, 0.0f, 1.0f),
+				std::clamp(background.z + change, 0.0f, 1.0f), alpha);
+		};
+		colors[ImGuiCol_WindowBg] = shade(0.0f, colors[ImGuiCol_WindowBg].w);
+		colors[ImGuiCol_PopupBg] = shade(0.02f, colors[ImGuiCol_PopupBg].w);
+		colors[ImGuiCol_TitleBg] = shade(-0.02f, colors[ImGuiCol_TitleBg].w);
+		colors[ImGuiCol_TitleBgCollapsed] = shade(-0.02f, colors[ImGuiCol_TitleBgCollapsed].w);
+	}
+	if (cfg.text != def.text) {
+		colors[ImGuiCol_Text] = text;
+		colors[ImGuiCol_InputTextCursor] = text;
+	}
+	if (cfg.background != def.background || cfg.text != def.text) {
+		auto between = [&](float part) { // 0 = background, 1 = text
+			return ImVec4(background.x + (text.x - background.x) * part, background.y + (text.y - background.y) * part,
+				background.z + (text.z - background.z) * part, 1.0f);
+		};
+		colors[ImGuiCol_TextDisabled] = between(0.47f);
+		colors[ImGuiCol_TableHeaderBg] = between(0.14f);
+	}
+
+	std::copy(colors, colors + ImGuiCol_COUNT, s_baseStyle.Colors);
+	std::copy(colors, colors + ImGuiCol_COUNT, ImGui::GetStyle().Colors);
+}
+
 // Bigger skins (HD, Full HD) get a bigger window, so it looks about the same size on screen.
 void UpdateScale(int screenHeight) {
 	const float scale = screenHeight > 0 ? std::max(1.0f, screenHeight / 480.0f) : 1.0f;
@@ -687,6 +747,28 @@ bool ColorEditRgb(const char* label, int& rgb) {
 	return true;
 }
 
+void DrawThemeSettings() {
+	CONFIG_POPUPTHEME& cfg = s_game->config.popupTheme;
+	ImGui::PushID("theme");
+	ImGui::SeparatorText("Theme");
+	bool changed = ColorEditRgb("Accent", cfg.accent);
+	ImGui::SameLine();
+	changed |= ColorEditRgb("Background", cfg.background);
+	ImGui::SameLine();
+	changed |= ColorEditRgb("Text", cfg.text);
+	ImGui::SameLine();
+	HelpMarker("The colours of this window. Click a square to change it.\n\n"
+		"Accent: buttons, section headers, sliders, checkboxes and the title bar.\n"
+		"Background: the window, and windows like this one.\n"
+		"Text: all text. Greyed-out text follows it.");
+	if (ImGui::Button("Reset colours")) {
+		cfg = CONFIG_POPUPTHEME{};
+		changed = true;
+	}
+	if (changed) ApplyTheme();
+	ImGui::PopID();
+}
+
 void DrawHitErrorSettings() {
 	CONFIG_HITERROR& cfg = s_game->config.hiterror;
 	HitError& h = s_hitError;
@@ -887,7 +969,10 @@ void DrawWindows() {
 		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
 		if (ImGui::CollapsingHeader("Hit Error")) DrawHitErrorSettings();
 		if (ImGui::CollapsingHeader("Autoadjust")) DrawAutoadjustSettings();
-		if (ImGui::CollapsingHeader("Extras")) Extras_Draw(*s_game, s_scale);
+		if (ImGui::CollapsingHeader("Extras")) {
+			DrawThemeSettings();
+			Extras_Draw(*s_game, s_scale);
+		}
 	}
 	ImGui::End();
 	if (!open) SetVisible(false);
@@ -926,6 +1011,7 @@ void ImGuiOverlay_Init(game* g) {
 	io.MouseDrawCursor = false;
 	ImGui::StyleColorsDark();
 	s_baseStyle = ImGui::GetStyle();
+	ApplyTheme();
 	LoadFonts(io);
 
 	if (!ImGui_ImplWin32_Init(hWnd)) {

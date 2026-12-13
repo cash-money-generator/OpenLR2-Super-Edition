@@ -643,6 +643,14 @@ struct CONFIG_POPUP {
 	int height{ 0 }; // 0.01 % of the screen height
 };
 
+// Colours of the ImGui popup window, 0xRRGGBB (openlr2-config.xml <popup>).
+// The defaults are those of ImGui's dark theme.
+struct CONFIG_POPUPTHEME {
+	int accent{ 0x4296FA };     // buttons, headers, sliders, ...
+	int background{ 0x0F0F0F };
+	int text{ 0xFFFFFF };
+};
+
 struct CONFIG_TOOLS {
 	CSTR mp3enc_body{};
 	CSTR mp3enc_option_normal{};
@@ -675,6 +683,7 @@ struct ConfigStruct {
 	struct CONFIG_TOOLS tools{};
 	struct CONFIG_HITERROR hiterror{};
 	struct CONFIG_POPUP popup{};
+	struct CONFIG_POPUPTHEME popupTheme{};
 };
 
 struct STATUS {

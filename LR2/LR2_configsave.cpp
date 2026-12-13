@@ -642,6 +642,9 @@ int WriteOpenLr2ConfigXml(game *g, const char *filename){
 	WriteXML_Tab2Int(pFile, "y", (g->config).popup.y);
 	WriteXML_Tab2Int(pFile, "width", (g->config).popup.width);
 	WriteXML_Tab2Int(pFile, "height", (g->config).popup.height);
+	WriteXML_Tab2Int(pFile, "coloraccent", (g->config).popupTheme.accent);
+	WriteXML_Tab2Int(pFile, "colorbackground", (g->config).popupTheme.background);
+	WriteXML_Tab2Int(pFile, "colortext", (g->config).popupTheme.text);
 	fputs("\t</popup>\n", pFile);
 
 	fputs("\t<play>\n", pFile);
@@ -1260,6 +1263,16 @@ int ReadOpenLr2Config(game* g, const char* filepath) {
 		if (outside(popup.x, -50000, 10000) || outside(popup.y, -10000, 10000)
 			|| outside(popup.width, 1, 50000) || outside(popup.height, 1, 10000))
 			popup = CONFIG_POPUP{};
+
+		CONFIG_POPUPTHEME& theme = g->config.popupTheme;
+		const CONFIG_POPUPTHEME def{};
+		auto readColor = [&](const char* tag, int defValue, int& out) {
+			ReadXml_Int("config", "popup", tag, defValue, &out, hXml);
+			if (outside(out, 0, 0xFFFFFF)) out = defValue;
+		};
+		readColor("coloraccent", def.accent, theme.accent);
+		readColor("colorbackground", def.background, theme.background);
+		readColor("colortext", def.text, theme.text);
 	}
 
 	ReadXml_Str("config", "skin", "courseresult", "", &g->config.skin.skinFilePath[15], hXml);
