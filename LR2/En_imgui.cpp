@@ -740,9 +740,9 @@ void DrawHitError(const ImVec2& screen) {
 	DrawHitErrorBar(cfg, HitErrorRect(cfg, screen), s_game->procSelecter != SCENE_PLAY);
 }
 
-bool ColorEditRgb(const char* label, int& rgb) {
+bool ColorEditRgb(const char* label, int& rgb, ImGuiColorEditFlags flags = 0) {
 	float color[3] = { ((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f };
-	if (!ImGui::ColorEdit3(label, color, ImGuiColorEditFlags_NoInputs)) return false;
+	if (!ImGui::ColorEdit3(label, color, ImGuiColorEditFlags_NoInputs | flags)) return false;
 	auto toByte = [](float c) { return static_cast<int>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f)); };
 	rgb = (toByte(color[0]) << 16) | (toByte(color[1]) << 8) | toByte(color[2]);
 	return true;
@@ -806,6 +806,19 @@ void SliderWithReset(const char* label, int& value, int min, int max, const char
 	ImGui::PopID();
 }
 
+// The same for a colour: square, R button, label.
+void ColorWithReset(const char* label, int& rgb, int defaultRgb) {
+	const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
+	const float button = ImGui::GetFrameHeight();
+	ImGui::PushID(label);
+	ColorEditRgb(label, rgb, ImGuiColorEditFlags_NoLabel); // the picker still shows the label as its title
+	ImGui::SameLine(0.0f, gap);
+	if (ImGui::Button("R", ImVec2(button, button))) rgb = defaultRgb;
+	ImGui::SameLine(0.0f, gap);
+	ImGui::TextUnformatted(label);
+	ImGui::PopID();
+}
+
 void DrawHitErrorSettings() {
 	const CONFIG_HITERROR defaults{};
 	CONFIG_HITERROR& cfg = s_game->config.hiterror;
@@ -858,17 +871,17 @@ void DrawHitErrorSettings() {
 	ImGui::PopItemWidth();
 
 	ImGui::BeginDisabled(!cfg.showLines);
-	ColorEditRgb("PGREAT", cfg.colorPgreat);
+	ColorWithReset("PGREAT", cfg.colorPgreat, defaults.colorPgreat);
 	ImGui::SameLine();
-	ColorEditRgb("GREAT", cfg.colorGreat);
+	ColorWithReset("GREAT", cfg.colorGreat, defaults.colorGreat);
 	ImGui::SameLine();
-	ColorEditRgb("GOOD", cfg.colorGood);
-	ImGui::SameLine();
-	ColorEditRgb("BAD", cfg.colorBad);
+	ColorWithReset("GOOD", cfg.colorGood, defaults.colorGood);
+	// second row, all five are too wide for one
+	ColorWithReset("BAD", cfg.colorBad, defaults.colorBad);
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled(!cfg.showEma);
-	ColorEditRgb("Average", cfg.colorEma);
+	ColorWithReset("Average", cfg.colorEma, defaults.colorEma);
 	ImGui::EndDisabled();
 
 	ImGui::PopID();
