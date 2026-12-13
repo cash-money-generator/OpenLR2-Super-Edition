@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -62,8 +63,10 @@ struct Unrandomizer {
 	struct HistoryEntry {
 		std::string title;
 		std::string random; // e.g. "2143657"
+		bool operator==(const HistoryEntry&) const = default;
 	};
 	std::deque<HistoryEntry> history; // newest first
+	std::deque<HistoryEntry> pinned;  // newest first
 
 	// What the trainer last put into the game's forced random ("" = nothing).
 	std::string appliedLayout;
@@ -402,35 +405,79 @@ void DrawLaneButtons(Unrandomizer& u) {
 	}
 }
 
+bool IsPinned(const Unrandomizer& u, const Unrandomizer::HistoryEntry& entry) {
+	return std::find(u.pinned.begin(), u.pinned.end(), entry) != u.pinned.end();
+}
+
+void TogglePinned(Unrandomizer& u, const Unrandomizer::HistoryEntry& entry) {
+	const auto it = std::find(u.pinned.begin(), u.pinned.end(), entry);
+	if (it != u.pinned.end()) u.pinned.erase(it);
+	else u.pinned.push_front(entry);
+}
+
+// The rows of the history or of the pinned randoms. What was clicked is copied, so that the
+// lists can be changed once the table is done.
+struct RandomTableClicks {
+	std::optional<Unrandomizer::HistoryEntry> selected; // double click
+	std::optional<Unrandomizer::HistoryEntry> toggled;  // right click: pin or unpin
+};
+
+void DrawRandomRows(const Unrandomizer& u, const std::deque<Unrandomizer::HistoryEntry>& entries, bool highlightPinned, RandomTableClicks& clicks) {
+	for (const auto& entry : entries) {
+		ImGui::TableNextRow();
+		if (highlightPinned && IsPinned(u, entry)) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, IM_COL32(150, 120, 0, 255));
+		for (int column = 0; column < 2; column++) {
+			ImGui::TableSetColumnIndex(column);
+			ImGui::TextUnformatted(column == 0 ? entry.title.c_str() : entry.random.c_str());
+			if (ImGui::IsItemHovered()) {
+				ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, IM_COL32(110, 90, 20, 255));
+				if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) clicks.selected = entry;
+				if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) clicks.toggled = entry;
+			}
+		}
+	}
+}
+
 void DrawRandomHistory(Unrandomizer& u) {
 	const bool open = ImGui::TreeNode("Random History");
 	ImGui::SameLine();
-	HelpMarker("Double click the contents of a row to select it as the current random");
+	HelpMarker("Double click the contents of a row to select it as the current random.\n\n"
+		"Right click the contents of a row to pin it. Pinned randoms are yellow in the history and also get their own list above it. "
+		"Right click again to unpin.\n\n"
+		"The history and the pins are cleared when the game closes.");
 	if (!open) return;
 
-	const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter
+	const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter
 		| ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchSame;
-	const float height = ImGui::GetTextLineHeightWithSpacing() * 8;
-	if (ImGui::BeginTable("RandomHistory", 2, flags, ImVec2(0.0f, height))) {
+	const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
+	RandomTableClicks clicks;
+
+	if (!u.pinned.empty()) {
+		// As tall as its rows, up to 5. With more it scrolls.
+		const bool scrolls = u.pinned.size() > 5;
+		const ImGuiTableFlags pinnedFlags = scrolls ? flags | ImGuiTableFlags_ScrollY : flags;
+		if (ImGui::BeginTable("PinnedRandoms", 2, pinnedFlags, ImVec2(0.0f, scrolls ? lineHeight * 6 : 0.0f))) {
+			ImGui::TableSetupScrollFreeze(0, 1);
+			ImGui::TableSetupColumn("Pinned");
+			ImGui::TableSetupColumn("Random");
+			ImGui::TableHeadersRow();
+			DrawRandomRows(u, u.pinned, false, clicks);
+			ImGui::EndTable();
+		}
+		ImGui::Dummy(ImVec2(0.0f, 4.0f * s_scale));
+	}
+
+	if (ImGui::BeginTable("RandomHistory", 2, flags | ImGuiTableFlags_ScrollY, ImVec2(0.0f, lineHeight * 8))) {
 		ImGui::TableSetupScrollFreeze(0, 1);
 		ImGui::TableSetupColumn("Song Title");
 		ImGui::TableSetupColumn("Random");
 		ImGui::TableHeadersRow();
-		std::string selected;
-		for (const auto& entry : u.history) {
-			ImGui::TableNextRow();
-			for (int column = 0; column < 2; column++) {
-				ImGui::TableSetColumnIndex(column);
-				ImGui::TextUnformatted(column == 0 ? entry.title.c_str() : entry.random.c_str());
-				if (ImGui::IsItemHovered()) {
-					ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, IM_COL32(110, 90, 20, 255));
-					if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) selected = entry.random;
-				}
-			}
-		}
+		DrawRandomRows(u, u.history, true, clicks);
 		ImGui::EndTable();
-		if (!selected.empty()) SetLaneOrder(u, selected);
 	}
+
+	if (clicks.selected) SetLaneOrder(u, clicks.selected->random);
+	if (clicks.toggled) TogglePinned(u, *clicks.toggled);
 	ImGui::TreePop();
 }
 
