@@ -12,7 +12,7 @@ void Extras_Draw(game& g, float scale);
 
 // What happened to each note, so the last play can be converted later. These only write it
 // down, nothing is calculated during play. Safe to call from any thread.
-void Extras_OnPlayStart(const char* title, const char* subtitle);
+void Extras_OnPlayStart(const game& g);
 void Extras_OnHit(int offset); // ms, negative = early
 void Extras_OnMiss(int player, bool longNote);
 // A long note was let go of, or held until its end ('offset' 0).

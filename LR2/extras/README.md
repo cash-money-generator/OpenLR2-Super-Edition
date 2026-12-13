@@ -1,7 +1,8 @@
 # Extras section
 
 The "Extras" section of the ImGui popup: the osu!mania star rating of a song, and what your last play
-would have been worth in osu!mania. Both are only calculated when you press their button.
+would have been worth in osu!mania. Nothing is calculated until you press a button. Converting
+the last play also calculates the star rating of that song.
 
 - `Extras.h`, `Extras.cpp`: the section itself, and the record of the last play (kept in memory only)
 - `OsuMania.h`, `OsuMania.cpp`: osu!'s formulas, rewritten in C++ (MIT licence, see `OSU_LICENCE.txt`)
