@@ -610,6 +610,7 @@ struct CONFIG_SYSTEM {
 	bool fullscreenfitstretch{};
 	int oldConfigScreenMode{}; // We use our own \ref screenmode now
 	int imguiToggleKey{ 0x2D }; // Windows virtual-key code that opens/closes the ImGui popup (0x2D = Insert)
+	bool discordPresence{ false }; // show the current song on the player's Discord profile
 };
 
 // Hit error bar drawn by the ImGui popup during play (openlr2-config.xml <hiterror>).
@@ -641,6 +642,14 @@ struct CONFIG_POPUP {
 	int y{ 0 };      // top edge, 0.01 % of the screen height
 	int width{ 0 };  // 0.01 % of the screen *height*, because the text size follows the height too
 	int height{ 0 }; // 0.01 % of the screen height
+};
+
+// Colours of the ImGui popup window, 0xRRGGBB (openlr2-config.xml <popup>).
+// The defaults are those of ImGui's dark theme.
+struct CONFIG_POPUPTHEME {
+	int accent{ 0x4296FA };     // buttons, headers, sliders, ...
+	int background{ 0x0F0F0F };
+	int text{ 0xFFFFFF };
 };
 
 struct CONFIG_TOOLS {
@@ -675,6 +684,7 @@ struct ConfigStruct {
 	struct CONFIG_TOOLS tools{};
 	struct CONFIG_HITERROR hiterror{};
 	struct CONFIG_POPUP popup{};
+	struct CONFIG_POPUPTHEME popupTheme{};
 };
 
 struct STATUS {

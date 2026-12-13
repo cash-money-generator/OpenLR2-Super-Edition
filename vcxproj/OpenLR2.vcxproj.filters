@@ -144,6 +144,9 @@
     <ClInclude Include="..\LR2\En_graphic.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\LR2\En_discord.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\LR2\En_imgui.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -183,6 +186,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\LR2\En_graphic.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\LR2\En_discord.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\LR2\En_imgui.cpp">

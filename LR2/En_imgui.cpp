@@ -1,5 +1,6 @@
 #include "structure.h" // first, like the rest of the game (winsock2 before windows.h)
 #include "En_imgui.h"
+#include "En_discord.h"
 #include "En_input.h"
 #include "LR2_scene.h"
 #include "Unrandomizer_SeedMap5K.h"
@@ -24,6 +25,7 @@
 #include <cstdio>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -62,8 +64,10 @@ struct Unrandomizer {
 	struct HistoryEntry {
 		std::string title;
 		std::string random; // e.g. "2143657"
+		bool operator==(const HistoryEntry&) const = default;
 	};
 	std::deque<HistoryEntry> history; // newest first
+	std::deque<HistoryEntry> pinned;  // newest first
 
 	// What the trainer last put into the game's forced random ("" = nothing).
 	std::string appliedLayout;
@@ -192,6 +196,66 @@ bool EnsureRenderer() {
 	}
 	s_device = device;
 	return true;
+}
+
+ImVec4 RgbToVec4(int rgb, float alpha = 1.0f) {
+	return ImVec4(((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f, alpha);
+}
+
+// Put the popup's colours from the config into ImGui's style. ImGui has about 60 colours. They all start
+// as its dark theme, and then everything blue follows the accent colour, keeping its shade and transparency.
+// A colour that is still the default changes nothing, so the default theme is exactly ImGui's.
+void ApplyTheme() {
+	const CONFIG_POPUPTHEME& cfg = s_game->config.popupTheme;
+	const CONFIG_POPUPTHEME def{};
+	ImGuiStyle dark;
+	ImGui::StyleColorsDark(&dark);
+	ImVec4* colors = dark.Colors;
+
+	if (cfg.accent != def.accent) {
+		const ImVec4 from = RgbToVec4(def.accent), to = RgbToVec4(cfg.accent);
+		float fromH, fromS, fromV, toH, toS, toV;
+		ImGui::ColorConvertRGBtoHSV(from.x, from.y, from.z, fromH, fromS, fromV);
+		ImGui::ColorConvertRGBtoHSV(to.x, to.y, to.z, toH, toS, toV);
+		for (int i = 0; i < ImGuiCol_COUNT; i++) {
+			ImVec4& c = colors[i];
+			float h, s, v;
+			ImGui::ColorConvertRGBtoHSV(c.x, c.y, c.z, h, s, v);
+			if (s < 0.3f || h < 0.5f || h > 0.7f) continue; // not blue
+			h += toH - fromH;
+			h -= std::floor(h);
+			s = std::min(1.0f, s * toS / fromS);
+			v = std::min(1.0f, v * toV / fromV);
+			ImGui::ColorConvertHSVtoRGB(h, s, v, c.x, c.y, c.z);
+		}
+	}
+
+	const ImVec4 background = RgbToVec4(cfg.background), text = RgbToVec4(cfg.text);
+	if (cfg.background != def.background) {
+		auto shade = [&](float change, float alpha) {
+			return ImVec4(std::clamp(background.x + change, 0.0f, 1.0f), std::clamp(background.y + change, 0.0f, 1.0f),
+				std::clamp(background.z + change, 0.0f, 1.0f), alpha);
+		};
+		colors[ImGuiCol_WindowBg] = shade(0.0f, colors[ImGuiCol_WindowBg].w);
+		colors[ImGuiCol_PopupBg] = shade(0.02f, colors[ImGuiCol_PopupBg].w);
+		colors[ImGuiCol_TitleBg] = shade(-0.02f, colors[ImGuiCol_TitleBg].w);
+		colors[ImGuiCol_TitleBgCollapsed] = shade(-0.02f, colors[ImGuiCol_TitleBgCollapsed].w);
+	}
+	if (cfg.text != def.text) {
+		colors[ImGuiCol_Text] = text;
+		colors[ImGuiCol_InputTextCursor] = text;
+	}
+	if (cfg.background != def.background || cfg.text != def.text) {
+		auto between = [&](float part) { // 0 = background, 1 = text
+			return ImVec4(background.x + (text.x - background.x) * part, background.y + (text.y - background.y) * part,
+				background.z + (text.z - background.z) * part, 1.0f);
+		};
+		colors[ImGuiCol_TextDisabled] = between(0.47f);
+		colors[ImGuiCol_TableHeaderBg] = between(0.14f);
+	}
+
+	std::copy(colors, colors + ImGuiCol_COUNT, s_baseStyle.Colors);
+	std::copy(colors, colors + ImGuiCol_COUNT, ImGui::GetStyle().Colors);
 }
 
 // Bigger skins (HD, Full HD) get a bigger window, so it looks about the same size on screen.
@@ -402,35 +466,79 @@ void DrawLaneButtons(Unrandomizer& u) {
 	}
 }
 
+bool IsPinned(const Unrandomizer& u, const Unrandomizer::HistoryEntry& entry) {
+	return std::find(u.pinned.begin(), u.pinned.end(), entry) != u.pinned.end();
+}
+
+void TogglePinned(Unrandomizer& u, const Unrandomizer::HistoryEntry& entry) {
+	const auto it = std::find(u.pinned.begin(), u.pinned.end(), entry);
+	if (it != u.pinned.end()) u.pinned.erase(it);
+	else u.pinned.push_front(entry);
+}
+
+// The rows of the history or of the pinned randoms. What was clicked is copied, so that the
+// lists can be changed once the table is done.
+struct RandomTableClicks {
+	std::optional<Unrandomizer::HistoryEntry> selected; // double click
+	std::optional<Unrandomizer::HistoryEntry> toggled;  // right click: pin or unpin
+};
+
+void DrawRandomRows(const Unrandomizer& u, const std::deque<Unrandomizer::HistoryEntry>& entries, bool highlightPinned, RandomTableClicks& clicks) {
+	for (const auto& entry : entries) {
+		ImGui::TableNextRow();
+		if (highlightPinned && IsPinned(u, entry)) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, IM_COL32(150, 120, 0, 255));
+		for (int column = 0; column < 2; column++) {
+			ImGui::TableSetColumnIndex(column);
+			ImGui::TextUnformatted(column == 0 ? entry.title.c_str() : entry.random.c_str());
+			if (ImGui::IsItemHovered()) {
+				ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, IM_COL32(110, 90, 20, 255));
+				if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) clicks.selected = entry;
+				if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) clicks.toggled = entry;
+			}
+		}
+	}
+}
+
 void DrawRandomHistory(Unrandomizer& u) {
 	const bool open = ImGui::TreeNode("Random History");
 	ImGui::SameLine();
-	HelpMarker("Double click the contents of a row to select it as the current random");
+	HelpMarker("Double click the contents of a row to select it as the current random.\n\n"
+		"Right click the contents of a row to pin it. Pinned randoms are yellow in the history and also get their own list above it. "
+		"Right click again to unpin.\n\n"
+		"The history and the pins are cleared when the game closes.");
 	if (!open) return;
 
-	const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter
+	const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter
 		| ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchSame;
-	const float height = ImGui::GetTextLineHeightWithSpacing() * 8;
-	if (ImGui::BeginTable("RandomHistory", 2, flags, ImVec2(0.0f, height))) {
+	const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
+	RandomTableClicks clicks;
+
+	if (!u.pinned.empty()) {
+		// As tall as its rows, up to 5. With more it scrolls.
+		const bool scrolls = u.pinned.size() > 5;
+		const ImGuiTableFlags pinnedFlags = scrolls ? flags | ImGuiTableFlags_ScrollY : flags;
+		if (ImGui::BeginTable("PinnedRandoms", 2, pinnedFlags, ImVec2(0.0f, scrolls ? lineHeight * 6 : 0.0f))) {
+			ImGui::TableSetupScrollFreeze(0, 1);
+			ImGui::TableSetupColumn("Pinned");
+			ImGui::TableSetupColumn("Random");
+			ImGui::TableHeadersRow();
+			DrawRandomRows(u, u.pinned, false, clicks);
+			ImGui::EndTable();
+		}
+		ImGui::Dummy(ImVec2(0.0f, 4.0f * s_scale));
+	}
+
+	if (ImGui::BeginTable("RandomHistory", 2, flags | ImGuiTableFlags_ScrollY, ImVec2(0.0f, lineHeight * 8))) {
 		ImGui::TableSetupScrollFreeze(0, 1);
 		ImGui::TableSetupColumn("Song Title");
 		ImGui::TableSetupColumn("Random");
 		ImGui::TableHeadersRow();
-		std::string selected;
-		for (const auto& entry : u.history) {
-			ImGui::TableNextRow();
-			for (int column = 0; column < 2; column++) {
-				ImGui::TableSetColumnIndex(column);
-				ImGui::TextUnformatted(column == 0 ? entry.title.c_str() : entry.random.c_str());
-				if (ImGui::IsItemHovered()) {
-					ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, IM_COL32(110, 90, 20, 255));
-					if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) selected = entry.random;
-				}
-			}
-		}
+		DrawRandomRows(u, u.history, true, clicks);
 		ImGui::EndTable();
-		if (!selected.empty()) SetLaneOrder(u, selected);
 	}
+
+	if (clicks.selected) SetLaneOrder(u, clicks.selected->random);
+	if (clicks.toggled) TogglePinned(u, *clicks.toggled);
 	ImGui::TreePop();
 }
 
@@ -640,6 +748,39 @@ bool ColorEditRgb(const char* label, int& rgb) {
 	return true;
 }
 
+void DrawThemeSettings() {
+	CONFIG_POPUPTHEME& cfg = s_game->config.popupTheme;
+	ImGui::PushID("theme");
+	ImGui::SeparatorText("Theme");
+	bool changed = ColorEditRgb("Accent", cfg.accent);
+	ImGui::SameLine();
+	changed |= ColorEditRgb("Background", cfg.background);
+	ImGui::SameLine();
+	changed |= ColorEditRgb("Text", cfg.text);
+	ImGui::SameLine();
+	HelpMarker("The colours of this window. Click a square to change it.\n\n"
+		"Accent: buttons, section headers, sliders, checkboxes and the title bar.\n"
+		"Background: the window, and windows like this one.\n"
+		"Text: all text. Greyed-out text follows it.");
+	if (ImGui::Button("Reset colours")) {
+		cfg = CONFIG_POPUPTHEME{};
+		changed = true;
+	}
+	if (changed) ApplyTheme();
+	ImGui::PopID();
+}
+
+void DrawDiscordSettings() {
+	bool& enabled = s_game->config.system.discordPresence;
+	ImGui::SeparatorText("Discord");
+	ImGui::Checkbox("Discord Rich Presence", &enabled);
+	ImGui::SameLine();
+	HelpMarker("Shows on your Discord profile which song you're playing and the folder or search you opened it from. "
+		"Others can click it to open the song's page on STELLAVERSE IR.\n\n"
+		"Needs the Discord app on this PC. While this is off, the game doesn't contact Discord.");
+	if (enabled && !DiscordPresence_IsConnected()) ImGui::TextDisabled("Looking for Discord...");
+}
+
 void DrawHitErrorSettings() {
 	CONFIG_HITERROR& cfg = s_game->config.hiterror;
 	HitError& h = s_hitError;
@@ -840,7 +981,11 @@ void DrawWindows() {
 		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
 		if (ImGui::CollapsingHeader("Hit Error")) DrawHitErrorSettings();
 		if (ImGui::CollapsingHeader("Autoadjust")) DrawAutoadjustSettings();
-		if (ImGui::CollapsingHeader("Extras")) Extras_Draw(*s_game, s_scale);
+		if (ImGui::CollapsingHeader("Extras")) {
+			DrawThemeSettings();
+			DrawDiscordSettings();
+			Extras_Draw(*s_game, s_scale);
+		}
 	}
 	ImGui::End();
 	if (!open) SetVisible(false);
@@ -879,6 +1024,7 @@ void ImGuiOverlay_Init(game* g) {
 	io.MouseDrawCursor = false;
 	ImGui::StyleColorsDark();
 	s_baseStyle = ImGui::GetStyle();
+	ApplyTheme();
 	LoadFonts(io);
 
 	if (!ImGui_ImplWin32_Init(hWnd)) {
@@ -892,6 +1038,7 @@ void ImGuiOverlay_Init(game* g) {
 
 void ImGuiOverlay_Shutdown() {
 	if (!s_ready) return;
+	DiscordPresence_Shutdown();
 	SetHookWinProc(nullptr);
 	SetGraphicsDeviceLostCallbackFunction(nullptr, nullptr);
 	ShutdownRenderer();
@@ -908,6 +1055,7 @@ void ImGuiOverlay_Render() {
 	if (s_ready) {
 		ProcessRandomResults();
 		ProcessHits();
+		DiscordPresence_Update(*s_game);
 	}
 
 	// With the popup closed, ImGui still draws a frame for the hit error bar during play.

@@ -306,7 +306,7 @@ if(WIN32)
 
     # In-game ImGui popup window (Direct3D 9/11 only)
     find_package(imgui CONFIG REQUIRED)
-    target_sources(OpenLR2Lib PRIVATE LR2/En_imgui.cpp)
+    target_sources(OpenLR2Lib PRIVATE LR2/En_imgui.cpp LR2/En_discord.cpp)
     target_sources(OpenLR2Lib PRIVATE LR2/extras/Extras.cpp LR2/extras/OsuMania.cpp LR2/extras/BmsNotes.cpp)
     target_link_libraries(OpenLR2Lib PUBLIC imgui::imgui)
 endif()

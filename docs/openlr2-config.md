@@ -50,6 +50,15 @@ What to do when the picture and the monitor are not the same shape.
 | 0 | Keep the picture's shape. Bars may appear on the sides or on the top and bottom. |
 | 1 | Stretch the picture until it fills the screen. It may look wider or taller than it should. |
 
+### discordpresence
+
+Shows the song you're playing on your Discord profile, with the folder or search you opened it from and a link to the song's page on [STELLAVERSE IR](https://ir.stellabms.xyz/). The easiest way to change it is inside the game: open the popup and use "Discord Rich Presence" in the "Extras" section.
+
+| Value | Result |
+| --- | --- |
+| 0 | Off. The game does not contact Discord. |
+| 1 | On. This needs the Discord app on the same PC. |
+
 ### imguitogglekey
 
 The key that opens and closes the in-game popup window. The default is `45`, the Insert key.
@@ -183,9 +192,11 @@ Colours are written as one number: red × 65536 + green × 256 + blue. For examp
 
 ## popup
 
-Where the in-game popup window is, and how big. The easiest way to change it is inside the game: drag the window, or drag one of its edges or corners. Double-click its bottom right corner to fit it to its contents. The game saves it here when it quits.
+Where the in-game popup window is, how big it is, and its colours.
 
-Everything is relative to the screen, so the window keeps its place when the resolution changes. If a value is outside the allowed range, or `width` or `height` is 0, the window opens in the top left corner, sized to fit its contents.
+The easiest way to move or resize it is inside the game: drag the window, or drag one of its edges or corners. Double-click its bottom right corner to fit it to its contents. The game saves it here when it quits.
+
+The position and size are relative to the screen, so the window keeps its place when the resolution changes. If one of them is outside the allowed range, or `width` or `height` is 0, the window opens in the top left corner, sized to fit its contents.
 
 | Name | Default | Allowed | Meaning |
 | --- | --- | --- | --- |
@@ -193,6 +204,13 @@ Everything is relative to the screen, so the window keeps its place when the res
 | y | 0 | -10000 to 10000 | Top edge of the window, in hundredths of a percent of the screen height. |
 | width | 0 | 0 to 50000 | Width of the window, in hundredths of a percent of the screen *height*, because the text size follows the height too. |
 | height | 0 | 0 to 10000 | Height of the window, in hundredths of a percent of the screen height. |
+| coloraccent | 4364026 | colour | Buttons, section headers, sliders, checkboxes and the title bar. Lighter and darker shades are made from it. |
+| colorbackground | 986895 | colour | Background of the window, tooltips and the colour picker. |
+| colortext | 16777215 | colour | All text. Greyed-out text follows it. |
+
+Change the colours in the "Extras" section of the popup, under "Theme". They are written as one number, the same way as for `hiterror`.
+
+If you can't read the popup anymore, close the game and delete the three colour lines from this file. The normal colours are then used again.
 
 ## Example
 
@@ -204,6 +222,7 @@ Everything is relative to the screen, so the window keeps its place when the res
 		<fullscreenfilter>0</fullscreenfilter>
 		<fullscreenfitstretch>0</fullscreenfitstretch>
 		<imguitogglekey>45</imguitogglekey>
+		<discordpresence>0</discordpresence>
 		<screenmode>1</screenmode>
 	</system>
 	<play>
@@ -246,6 +265,9 @@ Everything is relative to the screen, so the window keeps its place when the res
 		<y>0</y>
 		<width>0</width>
 		<height>0</height>
+		<coloraccent>4364026</coloraccent>
+		<colorbackground>986895</colorbackground>
+		<colortext>16777215</colortext>
 	</popup>
 </config>
 ```
