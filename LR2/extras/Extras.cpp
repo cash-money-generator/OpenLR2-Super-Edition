@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -19,11 +20,18 @@ namespace {
 
 using OsuMania::Judged;
 
+// A chart file and its title.
+struct Song {
+	std::string path;
+	std::string title;
+	std::string error; // why there isn't one
+};
+
 // The last play, written by the game thread.
 std::mutex s_playMutex;
 std::vector<Judged> s_play; // guarded by s_playMutex
-std::string s_playTitle;    // guarded by s_playMutex
-std::string s_newTitle;     // guarded by s_playMutex: title of a play that has no notes judged yet
+Song s_playSong;            // guarded by s_playMutex
+Song s_newSong;             // guarded by s_playMutex: song of a play that has no notes judged yet
 bool s_newPlay = false;     // guarded by s_playMutex
 constexpr size_t MAX_JUDGED = 200000;
 
@@ -34,7 +42,7 @@ void Record(const Judged& judged) {
 	if (s_newPlay) {
 		s_newPlay = false;
 		s_play.clear();
-		s_playTitle = s_newTitle;
+		s_playSong = s_newSong;
 	}
 	if (s_play.size() < MAX_JUDGED) s_play.push_back(judged);
 }
@@ -48,14 +56,8 @@ std::string FullTitle(const char* title, const char* subtitle) {
 	return full;
 }
 
-struct CurrentSong {
-	std::string path;
-	std::string title;
-	std::string error; // why there isn't one
-};
-
-CurrentSong FindCurrentSong(game& g) {
-	CurrentSong song;
+Song FindCurrentSong(const game& g) {
+	Song song;
 	switch (g.procSelecter) {
 	case SCENE_SELECT: {
 		const SONGSELECT& select = g.sSelect;
@@ -101,10 +103,9 @@ struct ScoreResult {
 ScoreResult s_score;
 float s_od = 8.0f;
 
-void CalculateStars(game& g) {
+void CalculateStars(const Song& song) {
 	s_stars = StarResult();
 	s_stars.done = true;
-	const CurrentSong song = FindCurrentSong(g);
 	s_stars.title = song.title;
 	s_stars.error = song.error;
 	if (!s_stars.error.empty()) return;
@@ -116,16 +117,19 @@ void ConvertLastPlay() {
 	s_score = ScoreResult();
 	s_score.done = true;
 	std::vector<Judged> play;
+	Song song;
 	{
 		std::lock_guard lock(s_playMutex);
 		play = s_play;
-		s_score.title = s_playTitle;
+		song = s_playSong;
 	}
 	if (play.empty()) {
 		s_score.error = "Play a song or watch a replay first.";
 		return;
 	}
+	s_score.title = song.title;
 	s_score.score = OsuMania::Convert(play, s_od);
+	CalculateStars(song); // of the song that was played, not the one that's selected now
 }
 
 void Help(const char* text) {
@@ -164,7 +168,7 @@ void Extras_Draw(game& g, float scale) {
 	ImGui::PushID("extras");
 
 	ImGui::SeparatorText("Star rating");
-	if (ImGui::Button("Calculate star rating")) CalculateStars(g);
+	if (ImGui::Button("Calculate star rating")) CalculateStars(FindCurrentSong(g));
 	Help("The osu!mania star rating of the selected song, or of the song you're playing.\n\n"
 		"The scratch counts as one more key, so a 7 key chart is rated as 8K. "
 		"The chart is rated as it was made, without RANDOM or other options.\n\n"
@@ -187,6 +191,7 @@ void Extras_Draw(game& g, float scale) {
 	Help("What your last play, or the last replay you watched, would have been worth in osu!mania at this OD.\n\n"
 		"Uses osu!(lazer) scoring without mods. Only the notes you got to are counted. Empty POORs are ignored. "
 		"Long notes also count their release, and holding one to the end is a perfect release.\n\n"
+		"The star rating of that song is calculated too, and shown above.\n\n"
 		"Change the OD and press the button again to compare.");
 	if (s_score.done) {
 		if (!s_score.title.empty()) WrappedText(s_score.title);
@@ -205,11 +210,24 @@ void Extras_Draw(game& g, float scale) {
 	ImGui::PopID();
 }
 
-void Extras_OnPlayStart(const char* title, const char* subtitle) {
-	std::string full = FullTitle(title, subtitle);
+void Extras_OnPlayStart(const game& g) {
+	const BMSMETA& meta = g.sSelect.metaSelected;
+	const gameplay& play = g.gameplay;
+	Song song;
+	song.title = FullTitle(meta.title.c_str(), meta.subtitle.c_str());
+	const char* path = meta.filepath.c_str();
+	if (play.isCourse) {
+		// A nonstop course plays its songs as one, any other course one at a time.
+		const bool oneSong = play.courseType != 1 && play.courseStageNow >= 0
+			&& play.courseStageNow < static_cast<int>(std::size(play.courseFilepath));
+		path = oneSong ? play.courseFilepath[play.courseStageNow].c_str() : nullptr;
+	}
+	if (path != nullptr) song.path = path;
+	if (song.path.empty()) song.error = play.isCourse ? "There's no star rating for a nonstop course." : "The chart file of this play is unknown.";
+
 	std::lock_guard lock(s_playMutex);
 	s_newPlay = true;
-	s_newTitle = std::move(full);
+	s_newSong = std::move(song);
 }
 
 void Extras_OnHit(int offset) {

@@ -707,6 +707,33 @@ void DrawHitErrorSettings() {
 	ImGui::PopID();
 }
 
+// What is being typed into a number box, until it's done.
+struct TypedNumber {
+	bool typing = false;
+	int number = 0;
+};
+
+// A slider with a box next to it for typing the number. Returns true when the value changed.
+bool SliderWithBox(const char* label, int& value, int min, int max, TypedNumber& typed) {
+	ImGui::PushID(label);
+	ImGui::SetNextItemWidth(160.0f * s_scale);
+	bool changed = ImGui::SliderInt("##slider", &value, min, max, "%d", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
+	ImGui::SameLine();
+	// The number only counts once it's finished (Enter, Tab or a click elsewhere), not after every digit.
+	if (!typed.typing) typed.number = value;
+	ImGui::SetNextItemWidth(50.0f * s_scale);
+	ImGui::InputInt("##box", &typed.number, 0, 0);
+	typed.typing = ImGui::IsItemActive();
+	if (ImGui::IsItemDeactivatedAfterEdit()) {
+		value = std::clamp(typed.number, min, max);
+		changed = true;
+	}
+	ImGui::SameLine();
+	ImGui::TextUnformatted(label);
+	ImGui::PopID();
+	return changed;
+}
+
 // The limit on how far the game's judge timing autoadjust can go (openlr2-config.xml <play>).
 void DrawAutoadjustSettings() {
 	CONFIG_PLAY& cfg = s_game->config.play;
@@ -716,17 +743,15 @@ void DrawAutoadjustSettings() {
 	ImGui::Checkbox("Limit autoadjust", &cfg.autoadjustClamp);
 	ImGui::SameLine();
 	HelpMarker("Keeps autoadjust from moving the judge timing below the lowest or above the highest value.\n\n"
-		"A judge timing you set by hand is not changed. If it's already outside the limits, autoadjust only moves it back toward them.\n\n"
-		"Ctrl+click a slider to type a number.");
+		"A judge timing you set by hand is not changed. If it's already outside the limits, autoadjust only moves it back toward them.");
 
 	ImGui::BeginDisabled(!cfg.autoadjustClamp);
-	ImGui::PushItemWidth(160.0f * s_scale);
-	// Dragging one past the other takes the other along.
-	if (ImGui::SliderInt("Lowest", &cfg.autoadjustClampMin, -LIMIT, LIMIT, "%d", ImGuiSliderFlags_AlwaysClamp))
+	// Setting one past the other takes the other along.
+	static TypedNumber lowest, highest;
+	if (SliderWithBox("Lowest", cfg.autoadjustClampMin, -LIMIT, LIMIT, lowest))
 		cfg.autoadjustClampMax = std::max(cfg.autoadjustClampMax, cfg.autoadjustClampMin);
-	if (ImGui::SliderInt("Highest", &cfg.autoadjustClampMax, -LIMIT, LIMIT, "%d", ImGuiSliderFlags_AlwaysClamp))
+	if (SliderWithBox("Highest", cfg.autoadjustClampMax, -LIMIT, LIMIT, highest))
 		cfg.autoadjustClampMin = std::min(cfg.autoadjustClampMin, cfg.autoadjustClampMax);
-	ImGui::PopItemWidth();
 	ImGui::EndDisabled();
 
 	if (cfg.autoadjustClamp && cfg.autojudge == OPTION_AUTOADJUST_OFF)
@@ -959,7 +984,7 @@ void ImGuiOverlay_OnHit(int player, int offset, int judge, int goodWindow, int b
 
 void ImGuiOverlay_OnPlayStart() {
 	if (!s_ready) return;
-	Extras_OnPlayStart(s_game->sSelect.metaSelected.title.c_str(), s_game->sSelect.metaSelected.subtitle.c_str());
+	Extras_OnPlayStart(*s_game);
 	std::lock_guard lock(s_hitsMutex);
 	s_pendingHits.clear();
 	s_hitsReset = true;
