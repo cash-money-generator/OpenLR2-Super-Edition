@@ -201,7 +201,9 @@ void Extras_Draw(game& g, float scale) {
 		else {
 			const OsuMania::Score& score = s_score.score;
 			ImGui::Text("OD %.1f: %s, %.2f%%", score.od, score.rank, std::floor(score.accuracy * 10000.0) / 100.0);
-			ImGui::Text("Score %lld, max combo %d", score.score, score.maxCombo);
+			char ratio[16] = "-"; // 320s per 300, there is none without any 300s
+			if (score.counts[1] > 0) std::snprintf(ratio, sizeof(ratio), "%.2f", static_cast<double>(score.counts[0]) / score.counts[1]);
+			ImGui::Text("Score %lld, max combo %d, ratio %s", score.score, score.maxCombo, ratio);
 			ImGui::Text("320: %d   300: %d   200: %d", score.counts[0], score.counts[1], score.counts[2]);
 			ImGui::Text("100: %d   50: %d   Miss: %d", score.counts[3], score.counts[4], score.counts[5]);
 		}
