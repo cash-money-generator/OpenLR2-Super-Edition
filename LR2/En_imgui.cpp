@@ -791,7 +791,23 @@ void DrawDiscordSettings() {
 	if (enabled && !DiscordPresence_IsConnected()) ImGui::TextDisabled("Looking for Discord...");
 }
 
+// A slider with a small R button that puts the default back. Together they are as wide as a plain slider,
+// so the labels stay lined up.
+void SliderWithReset(const char* label, int& value, int min, int max, const char* format, int defaultValue) {
+	const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
+	const float button = ImGui::GetFrameHeight();
+	ImGui::PushID(label);
+	ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - gap - button);
+	ImGui::SliderInt("##slider", &value, min, max, format, ImGuiSliderFlags_AlwaysClamp);
+	ImGui::SameLine(0.0f, gap);
+	if (ImGui::Button("R", ImVec2(button, button))) value = defaultValue;
+	ImGui::SameLine(0.0f, gap);
+	ImGui::TextUnformatted(label);
+	ImGui::PopID();
+}
+
 void DrawHitErrorSettings() {
+	const CONFIG_HITERROR defaults{};
 	CONFIG_HITERROR& cfg = s_game->config.hiterror;
 	HitError& h = s_hitError;
 	const ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
@@ -815,7 +831,7 @@ void DrawHitErrorSettings() {
 	HelpMarker("A marker at your running average timing (EMA). It shows whether you tend to hit early or late.");
 	ImGui::BeginDisabled(!cfg.showEma);
 	ImGui::Checkbox("Smooth average", &cfg.smoothEma);
-	ImGui::SliderInt("Average strength", &cfg.emaStrength, 1, 100, "%d%%", clamp);
+	SliderWithReset("Average strength", cfg.emaStrength, 1, 100, "%d%%", defaults.emaStrength);
 	ImGui::SameLine();
 	HelpMarker("How much each new hit moves the average. Higher reacts faster, lower is steadier.");
 	ImGui::EndDisabled();
@@ -832,12 +848,12 @@ void DrawHitErrorSettings() {
 	if (ImGui::SliderFloat("X", &xPercent, 0.0f, 100.0f, "%.1f%%", clamp)) cfg.x = static_cast<int>(std::lround(xPercent * 100.0f));
 	float yPercent = cfg.y / 100.0f;
 	if (ImGui::SliderFloat("Y", &yPercent, 0.0f, 100.0f, "%.1f%%", clamp)) cfg.y = static_cast<int>(std::lround(yPercent * 100.0f));
-	ImGui::SliderInt("Width", &cfg.width, 20, 640, "%d", clamp);
-	ImGui::SliderInt("Height", &cfg.height, 2, 100, "%d", clamp);
-	ImGui::SliderInt("Thickness", &cfg.thickness, 1, 20, "%d", clamp);
+	SliderWithReset("Width", cfg.width, 20, 640, "%d", defaults.width);
+	SliderWithReset("Height", cfg.height, 2, 100, "%d", defaults.height);
+	SliderWithReset("Thickness", cfg.thickness, 1, 20, "%d", defaults.thickness);
 	ImGui::BeginDisabled(!cfg.showLines);
-	ImGui::SliderInt("Hits shown", &cfg.lines, 1, static_cast<int>(MAX_HIT_LINES), "%d", clamp);
-	ImGui::SliderInt("Fade time", &cfg.fadeMs, 100, 10000, "%d ms", clamp);
+	SliderWithReset("Hits shown", cfg.lines, 1, static_cast<int>(MAX_HIT_LINES), "%d", defaults.lines);
+	SliderWithReset("Fade time", cfg.fadeMs, 100, 10000, "%d ms", defaults.fadeMs);
 	ImGui::EndDisabled();
 	ImGui::PopItemWidth();
 
