@@ -822,8 +822,7 @@ void DrawFrameRateSettings() {
 	ImGui::SameLine();
 	HelpMarker("Limits the FPS during play to slightly more than your monitor can show, so the graphics card has less work to do. "
 		"Key presses are still checked all the time.\n\n"
-		"It does nothing in song select and the menus. Press F7 to see the FPS.\n\n"
-		"Skins that have a button for this call it VSYNC, but it isn't real VSync.");
+		"It does nothing in song select and the menus. Press F7 to see the FPS.");
 }
 
 void DrawDiscordSettings() {
