@@ -2,6 +2,7 @@
 #include "En_imgui.h"
 #include "En_discord.h"
 #include "En_input.h"
+#include "LR2_skinobject.h"
 #include "LR2_scene.h"
 #include "Unrandomizer_SeedMap5K.h"
 #include "Unrandomizer_SeedMap7K.h"
@@ -780,6 +781,50 @@ void DrawThemeSettings() {
 	ImGui::PopID();
 }
 
+// How the finished picture is scaled up to the monitor in full screen (openlr2-config.xml <system>).
+// Does the same as a skin's own buttons for these (400 and 401).
+void DrawFullscreenSettings() {
+	CONFIG_SYSTEM& cfg = s_game->config.system;
+	ImGui::PushID("fullscreen");
+	ImGui::SeparatorText("Full screen");
+	const char* const filters[] = { "Smooth (bilinear)", "Sharp pixels (nearest)", "CRT" };
+	ImGui::SetNextItemWidth(180.0f * s_scale);
+	bool changed = ImGui::Combo("Filter", &cfg.fullscreenfilter, filters, IM_ARRAYSIZE(filters));
+	ImGui::SameLine();
+	HelpMarker("How the picture is smoothed when it is scaled to fill the screen. This window is part of the picture, so it changes too.");
+	changed |= ImGui::Checkbox("Stretch to fill", &cfg.fullscreenfitstretch);
+	ImGui::SameLine();
+	HelpMarker("What to do when the picture and the monitor are not the same shape.\n\n"
+		"Off: keep the picture's shape. Bars may appear on the sides or on the top and bottom.\n"
+		"On: stretch the picture until it fills the screen. It may look wider or taller than it should.");
+	if (changed) {
+		SetFullScreenScalingMode(cfg.fullscreenfilter, cfg.fullscreenfitstretch ? 1 : 0);
+		// Keep the skin's own labels for these right, if it has them.
+		TextStruct& txt = s_game->txtStruct;
+		const size_t filter = static_cast<size_t>(cfg.fullscreenfilter), stretch = cfg.fullscreenfitstretch ? 1 : 0;
+		if (filter < txt.option_fullscreenfilter.size()) SetObjectString(300, txt.option_fullscreenfilter[filter].c_str(), txt.objectStr);
+		if (stretch < txt.option_fullscreenfitstretch.size()) SetObjectString(301, txt.option_fullscreenfitstretch[stretch].c_str(), txt.objectStr);
+	}
+	ImGui::PopID();
+}
+
+// The game's own frame limiter, which is the VSYNC option (config.xml <system> <vsync>). Real VSync is never used.
+void DrawFrameRateSettings() {
+	int& vsync = s_game->config.system.vsync;
+	ImGui::SeparatorText("Frame rate");
+	bool limit = vsync == 1;
+	if (ImGui::Checkbox("Frame limiter", &limit)) {
+		vsync = limit ? 1 : 0;
+		// Keep the skin's own label for this right, if it has one.
+		TextStruct& txt = s_game->txtStruct;
+		SetObjectString(78, txt.option_str[11].str[vsync], txt.objectStr);
+	}
+	ImGui::SameLine();
+	HelpMarker("Limits the FPS during play to slightly more than your monitor can show, so the graphics card has less work to do. "
+		"Key presses are still checked all the time.\n\n"
+		"It does nothing in song select and the menus. Press F7 to see the FPS.");
+}
+
 void DrawDiscordSettings() {
 	bool& enabled = s_game->config.system.discordPresence;
 	ImGui::SeparatorText("Discord");
@@ -791,7 +836,23 @@ void DrawDiscordSettings() {
 	if (enabled && !DiscordPresence_IsConnected()) ImGui::TextDisabled("Looking for Discord...");
 }
 
+// A slider with a small R button that puts the default back. Together they are as wide as a plain slider,
+// so the labels stay lined up.
+void SliderWithReset(const char* label, int& value, int min, int max, const char* format, int defaultValue) {
+	const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
+	const float button = ImGui::GetFrameHeight();
+	ImGui::PushID(label);
+	ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - gap - button);
+	ImGui::SliderInt("##slider", &value, min, max, format, ImGuiSliderFlags_AlwaysClamp);
+	ImGui::SameLine(0.0f, gap);
+	if (ImGui::Button("R", ImVec2(button, button))) value = defaultValue;
+	ImGui::SameLine(0.0f, gap);
+	ImGui::TextUnformatted(label);
+	ImGui::PopID();
+}
+
 void DrawHitErrorSettings() {
+	const CONFIG_HITERROR defaults{};
 	CONFIG_HITERROR& cfg = s_game->config.hiterror;
 	HitError& h = s_hitError;
 	const ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
@@ -815,7 +876,7 @@ void DrawHitErrorSettings() {
 	HelpMarker("A marker at your running average timing (EMA). It shows whether you tend to hit early or late.");
 	ImGui::BeginDisabled(!cfg.showEma);
 	ImGui::Checkbox("Smooth average", &cfg.smoothEma);
-	ImGui::SliderInt("Average strength", &cfg.emaStrength, 1, 100, "%d%%", clamp);
+	SliderWithReset("Average strength", cfg.emaStrength, 1, 100, "%d%%", defaults.emaStrength);
 	ImGui::SameLine();
 	HelpMarker("How much each new hit moves the average. Higher reacts faster, lower is steadier.");
 	ImGui::EndDisabled();
@@ -832,12 +893,12 @@ void DrawHitErrorSettings() {
 	if (ImGui::SliderFloat("X", &xPercent, 0.0f, 100.0f, "%.1f%%", clamp)) cfg.x = static_cast<int>(std::lround(xPercent * 100.0f));
 	float yPercent = cfg.y / 100.0f;
 	if (ImGui::SliderFloat("Y", &yPercent, 0.0f, 100.0f, "%.1f%%", clamp)) cfg.y = static_cast<int>(std::lround(yPercent * 100.0f));
-	ImGui::SliderInt("Width", &cfg.width, 20, 640, "%d", clamp);
-	ImGui::SliderInt("Height", &cfg.height, 2, 100, "%d", clamp);
-	ImGui::SliderInt("Thickness", &cfg.thickness, 1, 20, "%d", clamp);
+	SliderWithReset("Width", cfg.width, 20, 640, "%d", defaults.width);
+	SliderWithReset("Height", cfg.height, 2, 100, "%d", defaults.height);
+	SliderWithReset("Thickness", cfg.thickness, 1, 20, "%d", defaults.thickness);
 	ImGui::BeginDisabled(!cfg.showLines);
-	ImGui::SliderInt("Hits shown", &cfg.lines, 1, static_cast<int>(MAX_HIT_LINES), "%d", clamp);
-	ImGui::SliderInt("Fade time", &cfg.fadeMs, 100, 10000, "%d ms", clamp);
+	SliderWithReset("Hits shown", cfg.lines, 1, static_cast<int>(MAX_HIT_LINES), "%d", defaults.lines);
+	SliderWithReset("Fade time", cfg.fadeMs, 100, 10000, "%d ms", defaults.fadeMs);
 	ImGui::EndDisabled();
 	ImGui::PopItemWidth();
 
@@ -854,6 +915,13 @@ void DrawHitErrorSettings() {
 	ImGui::BeginDisabled(!cfg.showEma);
 	ColorEditRgb("Average", cfg.colorEma);
 	ImGui::EndDisabled();
+	if (ImGui::Button("Reset colours")) {
+		cfg.colorPgreat = defaults.colorPgreat;
+		cfg.colorGreat = defaults.colorGreat;
+		cfg.colorGood = defaults.colorGood;
+		cfg.colorBad = defaults.colorBad;
+		cfg.colorEma = defaults.colorEma;
+	}
 
 	ImGui::PopID();
 }
@@ -991,8 +1059,12 @@ void DrawWindows() {
 		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
 		if (ImGui::CollapsingHeader("Hit Error")) DrawHitErrorSettings();
 		if (ImGui::CollapsingHeader("Autoadjust")) DrawAutoadjustSettings();
-		if (ImGui::CollapsingHeader("Extras")) {
+		if (ImGui::CollapsingHeader("Display")) {
+			DrawFullscreenSettings();
+			DrawFrameRateSettings();
 			DrawThemeSettings();
+		}
+		if (ImGui::CollapsingHeader("Extras")) {
 			DrawDiscordSettings();
 			Extras_Draw(*s_game, s_scale);
 		}
