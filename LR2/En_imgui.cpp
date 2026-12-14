@@ -741,12 +741,26 @@ void DrawHitError(const ImVec2& screen) {
 	DrawHitErrorBar(cfg, HitErrorRect(cfg, screen), s_game->procSelecter != SCENE_PLAY);
 }
 
-bool ColorEditRgb(const char* label, int& rgb, ImGuiColorEditFlags flags = 0) {
+bool ColorEditRgb(const char* label, int& rgb) {
 	float color[3] = { ((rgb >> 16) & 0xFF) / 255.0f, ((rgb >> 8) & 0xFF) / 255.0f, (rgb & 0xFF) / 255.0f };
-	if (!ImGui::ColorEdit3(label, color, ImGuiColorEditFlags_NoInputs | flags)) return false;
+	if (!ImGui::ColorEdit3(label, color, ImGuiColorEditFlags_NoInputs)) return false;
 	auto toByte = [](float c) { return static_cast<int>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f)); };
 	rgb = (toByte(color[0]) << 16) | (toByte(color[1]) << 8) | toByte(color[2]);
 	return true;
+}
+
+// Always white on black with a white border, so it can be read whatever the theme is.
+bool ResetColoursButton() {
+	ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 0, 0, 255));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(64, 64, 64, 255));
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(96, 96, 96, 255));
+	ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
+	ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 255));
+	ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.0f, std::floor(s_scale)));
+	const bool clicked = ImGui::Button("Reset colours");
+	ImGui::PopStyleVar();
+	ImGui::PopStyleColor(5);
+	return clicked;
 }
 
 void DrawThemeSettings() {
@@ -763,16 +777,7 @@ void DrawThemeSettings() {
 		"Accent: buttons, section headers, sliders, checkboxes and the title bar.\n"
 		"Background: the window, and windows like this one.\n"
 		"Text: all text. Greyed-out text follows it.");
-	// Always white on black with a white border, so it can be read whatever the theme is.
-	ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 0, 0, 255));
-	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(64, 64, 64, 255));
-	ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(96, 96, 96, 255));
-	ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
-	ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 255));
-	ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.0f, std::floor(s_scale)));
-	const bool reset = ImGui::Button("Reset colours");
-	ImGui::PopStyleVar();
-	ImGui::PopStyleColor(5); // before ApplyTheme, or this would put the old colours back
+	const bool reset = ResetColoursButton(); // before ApplyTheme, or its colours would put the old ones back
 	if (reset) {
 		cfg = CONFIG_POPUPTHEME{};
 		changed = true;
@@ -834,19 +839,6 @@ void SliderWithReset(const char* label, int& value, int min, int max, const char
 	ImGui::PopID();
 }
 
-// The same for a colour: square, R button, label.
-void ColorWithReset(const char* label, int& rgb, int defaultRgb) {
-	const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
-	const float button = ImGui::GetFrameHeight();
-	ImGui::PushID(label);
-	ColorEditRgb(label, rgb, ImGuiColorEditFlags_NoLabel); // the picker still shows the label as its title
-	ImGui::SameLine(0.0f, gap);
-	if (ImGui::Button("R", ImVec2(button, button))) rgb = defaultRgb;
-	ImGui::SameLine(0.0f, gap);
-	ImGui::TextUnformatted(label);
-	ImGui::PopID();
-}
-
 void DrawHitErrorSettings() {
 	const CONFIG_HITERROR defaults{};
 	CONFIG_HITERROR& cfg = s_game->config.hiterror;
@@ -899,18 +891,25 @@ void DrawHitErrorSettings() {
 	ImGui::PopItemWidth();
 
 	ImGui::BeginDisabled(!cfg.showLines);
-	ColorWithReset("PGREAT", cfg.colorPgreat, defaults.colorPgreat);
+	ColorEditRgb("PGREAT", cfg.colorPgreat);
 	ImGui::SameLine();
-	ColorWithReset("GREAT", cfg.colorGreat, defaults.colorGreat);
+	ColorEditRgb("GREAT", cfg.colorGreat);
 	ImGui::SameLine();
-	ColorWithReset("GOOD", cfg.colorGood, defaults.colorGood);
-	// second row, all five are too wide for one
-	ColorWithReset("BAD", cfg.colorBad, defaults.colorBad);
+	ColorEditRgb("GOOD", cfg.colorGood);
+	ImGui::SameLine();
+	ColorEditRgb("BAD", cfg.colorBad);
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled(!cfg.showEma);
-	ColorWithReset("Average", cfg.colorEma, defaults.colorEma);
+	ColorEditRgb("Average", cfg.colorEma);
 	ImGui::EndDisabled();
+	if (ResetColoursButton()) {
+		cfg.colorPgreat = defaults.colorPgreat;
+		cfg.colorGreat = defaults.colorGreat;
+		cfg.colorGood = defaults.colorGood;
+		cfg.colorBad = defaults.colorBad;
+		cfg.colorEma = defaults.colorEma;
+	}
 
 	ImGui::PopID();
 }
