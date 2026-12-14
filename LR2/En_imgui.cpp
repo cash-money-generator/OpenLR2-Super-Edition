@@ -749,20 +749,6 @@ bool ColorEditRgb(const char* label, int& rgb) {
 	return true;
 }
 
-// Always white on black with a white border, so it can be read whatever the theme is.
-bool ResetColoursButton() {
-	ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 0, 0, 255));
-	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(64, 64, 64, 255));
-	ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(96, 96, 96, 255));
-	ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
-	ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 255));
-	ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.0f, std::floor(s_scale)));
-	const bool clicked = ImGui::Button("Reset colours");
-	ImGui::PopStyleVar();
-	ImGui::PopStyleColor(5);
-	return clicked;
-}
-
 void DrawThemeSettings() {
 	CONFIG_POPUPTHEME& cfg = s_game->config.popupTheme;
 	ImGui::PushID("theme");
@@ -777,7 +763,16 @@ void DrawThemeSettings() {
 		"Accent: buttons, section headers, sliders, checkboxes and the title bar.\n"
 		"Background: the window, and windows like this one.\n"
 		"Text: all text. Greyed-out text follows it.");
-	const bool reset = ResetColoursButton(); // before ApplyTheme, or its colours would put the old ones back
+	// Always white on black with a white border, so it can be read whatever the theme is.
+	ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 0, 0, 255));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(64, 64, 64, 255));
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(96, 96, 96, 255));
+	ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 255, 255, 255));
+	ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(255, 255, 255, 255));
+	ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.0f, std::floor(s_scale)));
+	const bool reset = ImGui::Button("Reset colours");
+	ImGui::PopStyleVar();
+	ImGui::PopStyleColor(5); // before ApplyTheme, or this would put the old colours back
 	if (reset) {
 		cfg = CONFIG_POPUPTHEME{};
 		changed = true;
@@ -903,7 +898,7 @@ void DrawHitErrorSettings() {
 	ImGui::BeginDisabled(!cfg.showEma);
 	ColorEditRgb("Average", cfg.colorEma);
 	ImGui::EndDisabled();
-	if (ResetColoursButton()) {
+	if (ImGui::Button("Reset colours")) {
 		cfg.colorPgreat = defaults.colorPgreat;
 		cfg.colorGreat = defaults.colorGreat;
 		cfg.colorGood = defaults.colorGood;
