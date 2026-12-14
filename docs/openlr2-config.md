@@ -33,7 +33,7 @@ A number other than 1 or 2 is shown as SD (640×480). The number in the file is 
 
 ### fullscreenfilter
 
-How the picture is smoothed when it is scaled to fill the screen.
+How the picture is smoothed when it is scaled to fill the screen. You can also change this in the game: open the popup and use "Filter" in the "Display" section.
 
 | Value | Look |
 | --- | --- |
@@ -43,7 +43,7 @@ How the picture is smoothed when it is scaled to fill the screen.
 
 ### fullscreenfitstretch
 
-What to do when the picture and the monitor are not the same shape.
+What to do when the picture and the monitor are not the same shape. You can also change this in the game: open the popup and use "Stretch to fill" in the "Display" section.
 
 | Value | Result |
 | --- | --- |
@@ -208,7 +208,7 @@ The position and size are relative to the screen, so the window keeps its place 
 | colorbackground | 986895 | colour | Background of the window, tooltips and the colour picker. |
 | colortext | 16777215 | colour | All text. Greyed-out text follows it. |
 
-Change the colours in the "Extras" section of the popup, under "Theme". They are written as one number, the same way as for `hiterror`.
+Change the colours in the "Display" section of the popup, under "Theme". They are written as one number, the same way as for `hiterror`.
 
 If you can't read the popup anymore, close the game and delete the three colour lines from this file. The normal colours are then used again.
 

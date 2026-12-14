@@ -2,6 +2,7 @@
 #include "En_imgui.h"
 #include "En_discord.h"
 #include "En_input.h"
+#include "LR2_skinobject.h"
 #include "LR2_scene.h"
 #include "Unrandomizer_SeedMap5K.h"
 #include "Unrandomizer_SeedMap7K.h"
@@ -780,6 +781,33 @@ void DrawThemeSettings() {
 	ImGui::PopID();
 }
 
+// How the finished picture is scaled up to the monitor in full screen (openlr2-config.xml <system>).
+// Does the same as a skin's own buttons for these (400 and 401).
+void DrawFullscreenSettings() {
+	CONFIG_SYSTEM& cfg = s_game->config.system;
+	ImGui::PushID("fullscreen");
+	ImGui::SeparatorText("Full screen");
+	const char* const filters[] = { "Smooth (bilinear)", "Sharp pixels (nearest)", "CRT" };
+	ImGui::SetNextItemWidth(180.0f * s_scale);
+	bool changed = ImGui::Combo("Filter", &cfg.fullscreenfilter, filters, IM_ARRAYSIZE(filters));
+	ImGui::SameLine();
+	HelpMarker("How the picture is smoothed when it is scaled to fill the screen. This window is part of the picture, so it changes too.");
+	changed |= ImGui::Checkbox("Stretch to fill", &cfg.fullscreenfitstretch);
+	ImGui::SameLine();
+	HelpMarker("What to do when the picture and the monitor are not the same shape.\n\n"
+		"Off: keep the picture's shape. Bars may appear on the sides or on the top and bottom.\n"
+		"On: stretch the picture until it fills the screen. It may look wider or taller than it should.");
+	if (changed) {
+		SetFullScreenScalingMode(cfg.fullscreenfilter, cfg.fullscreenfitstretch ? 1 : 0);
+		// Keep the skin's own labels for these right, if it has them.
+		TextStruct& txt = s_game->txtStruct;
+		const size_t filter = static_cast<size_t>(cfg.fullscreenfilter), stretch = cfg.fullscreenfitstretch ? 1 : 0;
+		if (filter < txt.option_fullscreenfilter.size()) SetObjectString(300, txt.option_fullscreenfilter[filter].c_str(), txt.objectStr);
+		if (stretch < txt.option_fullscreenfitstretch.size()) SetObjectString(301, txt.option_fullscreenfitstretch[stretch].c_str(), txt.objectStr);
+	}
+	ImGui::PopID();
+}
+
 void DrawDiscordSettings() {
 	bool& enabled = s_game->config.system.discordPresence;
 	ImGui::SeparatorText("Discord");
@@ -1020,8 +1048,11 @@ void DrawWindows() {
 		if (ImGui::CollapsingHeader("Unrandomizer", ImGuiTreeNodeFlags_DefaultOpen)) DrawUnrandomizer();
 		if (ImGui::CollapsingHeader("Hit Error")) DrawHitErrorSettings();
 		if (ImGui::CollapsingHeader("Autoadjust")) DrawAutoadjustSettings();
-		if (ImGui::CollapsingHeader("Extras")) {
+		if (ImGui::CollapsingHeader("Display")) {
+			DrawFullscreenSettings();
 			DrawThemeSettings();
+		}
+		if (ImGui::CollapsingHeader("Extras")) {
 			DrawDiscordSettings();
 			Extras_Draw(*s_game, s_scale);
 		}
