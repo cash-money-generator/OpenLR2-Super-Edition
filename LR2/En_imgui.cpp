@@ -808,6 +808,24 @@ void DrawFullscreenSettings() {
 	ImGui::PopID();
 }
 
+// The game's own frame limiter, which is the VSYNC option (config.xml <system> <vsync>). Real VSync is never used.
+void DrawFrameRateSettings() {
+	int& vsync = s_game->config.system.vsync;
+	ImGui::SeparatorText("Frame rate");
+	bool limit = vsync == 1;
+	if (ImGui::Checkbox("Frame limiter", &limit)) {
+		vsync = limit ? 1 : 0;
+		// Keep the skin's own label for this right, if it has one.
+		TextStruct& txt = s_game->txtStruct;
+		SetObjectString(78, txt.option_str[11].str[vsync], txt.objectStr);
+	}
+	ImGui::SameLine();
+	HelpMarker("Limits the FPS during play to slightly more than your monitor can show, so the graphics card has less work to do. "
+		"Key presses are still checked all the time.\n\n"
+		"It does nothing in song select and the menus. Press F7 to see the FPS.\n\n"
+		"Skins that have a button for this call it VSYNC, but it isn't real VSync.");
+}
+
 void DrawDiscordSettings() {
 	bool& enabled = s_game->config.system.discordPresence;
 	ImGui::SeparatorText("Discord");
@@ -1044,6 +1062,7 @@ void DrawWindows() {
 		if (ImGui::CollapsingHeader("Autoadjust")) DrawAutoadjustSettings();
 		if (ImGui::CollapsingHeader("Display")) {
 			DrawFullscreenSettings();
+			DrawFrameRateSettings();
 			DrawThemeSettings();
 		}
 		if (ImGui::CollapsingHeader("Extras")) {
