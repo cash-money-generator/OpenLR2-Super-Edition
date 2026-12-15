@@ -18,7 +18,7 @@ New
 * B/W toggle and right-click on a key to make it a blue/white random
 * Fullscreen filter (smooth, sharp pixels or CRT) and Stretch to fill can now be changed from the popup
 * Frame limiter checkbox. The limiter itself already existed in OpenLR2 as its VSYNC option
-* Discord Rich Presence showing the current song (OFF by default)
+* Discord Rich Presence showing the current song and folder, including a link to the IR page (OFF by default)
 
 All settings are saved in **openlr2-config.xml**
 Use at your own risk, back up your "LR2files\Database\Score" folder
