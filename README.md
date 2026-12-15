@@ -1,6 +1,6 @@
 # OpenLR2 Super Edition
 
-A fork of [OpenLR2](https://github.com/GOMazk/OpenLR2) with features from [LR2Hackbox](https://github.com/MatVeiQaaa/LR2HackBox) and [LR2OOL](https://github.com/tenaibms/LR2OOL) ported over including some extra QOL, all adjustable in a single GUI popup menu
+A fork of [OpenLR2](https://github.com/GOMazk/OpenLR2) with features from [LR2Hackbox](https://github.com/MatVeiQaaa/LR2HackBox) and [LR2OOL](https://github.com/tenaibms/LR2OOL) ported over including some extra QOL, all adjustable from a single GUI popup menu
 
 Brought back from LR2HackBox
 
